@@ -1,0 +1,124 @@
+{
+  "name": "05 - SEO Publishing Pipeline",
+  "description": "Publishes approved article to WordPress, pings IndexNow, submits to Yandex Webmaster, GSC.",
+  "nodes": [
+    {
+      "id": "publish-webhook",
+      "name": "Publish Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "seo-publish",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "publish-to-wp",
+      "name": "Publish to WordPress",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "parameters": {
+        "command": "docker exec seo-factory-scripts python /app/wordpress_publisher.py --article-id {{$json.article_id}} --lang ru --status publish"
+      }
+    },
+    {
+      "id": "parse-wp-result",
+      "name": "Parse WP Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout;\nconst result = JSON.parse(stdout);\nreturn [{json: result}];"
+      }
+    },
+    {
+      "id": "ping-indexnow",
+      "name": "Ping IndexNow",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [900, 200],
+      "parameters": {
+        "command": "docker exec seo-factory-scripts python /app/indexnow_ping.py --url {{$json.wp_post_url}}"
+      }
+    },
+    {
+      "id": "submit-yandex-webmaster",
+      "name": "Submit to Yandex Webmaster",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [900, 400],
+      "parameters": {
+        "command": "docker exec seo-factory-scripts python /app/yandex_webmaster.py --url {{$json.wp_post_url}}"
+      }
+    },
+    {
+      "id": "submit-gsc",
+      "name": "Request Google Search Console Indexing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [900, 600],
+      "parameters": {
+        "method": "POST",
+        "url": "https://indexing.googleapis.com/v3/urlNotifications:publish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "url": "={{$json.wp_post_url}}",
+          "type": "URL_UPDATED"
+        }
+      }
+    },
+    {
+      "id": "update-airtable-published",
+      "name": "Update Airtable: published",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [1120, 400],
+      "parameters": {
+        "operation": "update",
+        "table": "Articles",
+        "id": "={{$json.airtable_record_id}}",
+        "fields": {
+          "Status": "published",
+          "WordPress URL": "={{$json.wp_post_url}}",
+          "WordPress Post ID": "={{$json.wp_post_id}}",
+          "Published At": "={{new Date().toISOString()}}",
+          "IndexNow Pinged": true,
+          "Yandex Submitted": true
+        }
+      }
+    },
+    {
+      "id": "notify-published",
+      "name": "Notify Published via Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1340, 400],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_REPORT_CHAT_ID}}",
+        "text": "✅ *Article Published!*\n\nURL: {{$json.wp_post_url}}\nArticle ID: {{$json.article_id}}\n\nIndexNow: pinged ✅\nYandex Webmaster: submitted ✅\nGSC: submitted ✅",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    }
+  ],
+  "connections": {
+    "Publish Trigger": {"main": [[{"node": "Publish to WordPress"}]]},
+    "Publish to WordPress": {"main": [[{"node": "Parse WP Result"}]]},
+    "Parse WP Result": {
+      "main": [[
+        {"node": "Ping IndexNow"},
+        {"node": "Submit to Yandex Webmaster"},
+        {"node": "Request Google Search Console Indexing"}
+      ]]
+    },
+    "Ping IndexNow": {"main": [[{"node": "Update Airtable: published"}]]},
+    "Update Airtable: published": {"main": [[{"node": "Notify Published via Telegram"}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["seo", "publishing", "phase-5"]
+}

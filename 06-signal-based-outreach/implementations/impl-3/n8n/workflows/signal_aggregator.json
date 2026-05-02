@@ -1,0 +1,101 @@
+{
+  "name": "Signal Aggregator — Route to AI Engine",
+  "nodes": [
+    {
+      "id": "hiring-webhook",
+      "name": "Hiring Signal from impl-1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 200],
+      "parameters": {
+        "path": "hiring-signal",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "responseData": "{\"status\": \"received\"}"
+      }
+    },
+    {
+      "id": "champion-webhook",
+      "name": "Champion Signal from impl-2",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 400],
+      "parameters": {
+        "path": "champion-signal",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "responseData": "{\"status\": \"received\"}"
+      }
+    },
+    {
+      "id": "dedup-check",
+      "name": "Dedup Check (seen in last 30d)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300],
+      "parameters": {
+        "jsCode": "// Check if we've contacted this company/email in last 30 days\nconst email = $json.contact_email || '';\nconst company = $json.company_name || '';\n\n// In production: query DB or Sheets for dedup\n// For now, pass through (implement dedup in API)\nreturn [{\n  json: {\n    ...$json,\n    dedup_key: `${email}:${company}`.toLowerCase(),\n    is_duplicate: false\n  }\n}];"
+      }
+    },
+    {
+      "id": "filter-dups",
+      "name": "Filter Duplicates",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [700, 300],
+      "parameters": {
+        "conditions": {
+          "conditions": [{
+            "leftValue": "={{ $json.is_duplicate }}",
+            "rightValue": false,
+            "operator": {"type": "boolean", "operation": "equal"}
+          }]
+        }
+      }
+    },
+    {
+      "id": "send-to-engine",
+      "name": "POST to Signal Engine API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [950, 200],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/api/signals",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{"name": "Content-Type", "value": "application/json"}]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      }
+    },
+    {
+      "id": "log-duplicate",
+      "name": "Log Duplicate (skip)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [950, 400],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Hiring Signal from impl-1": {
+      "main": [[{"node": "Dedup Check (seen in last 30d)", "type": "main", "index": 0}]]
+    },
+    "Champion Signal from impl-2": {
+      "main": [[{"node": "Dedup Check (seen in last 30d)", "type": "main", "index": 0}]]
+    },
+    "Dedup Check (seen in last 30d)": {
+      "main": [[{"node": "Filter Duplicates", "type": "main", "index": 0}]]
+    },
+    "Filter Duplicates": {
+      "main": [
+        [{"node": "POST to Signal Engine API", "type": "main", "index": 0}],
+        [{"node": "Log Duplicate (skip)", "type": "main", "index": 0}]
+      ]
+    }
+  },
+  "settings": {"executionOrder": "v1"}
+}

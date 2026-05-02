@@ -1,0 +1,92 @@
+{
+  "name": "02 - Weekly Negative Keyword Management",
+  "description": "Monday 10am: SQR pull → Claude classification → auto-add irrelevant → flag competitors.",
+  "nodes": [
+    {
+      "id": "monday-cron",
+      "name": "Monday 10am Moscow",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {
+        "triggerTimes": {
+          "item": [{"mode": "everyWeek", "hour": 7, "minute": 0, "weekday": 1}]
+        }
+      }
+    },
+    {
+      "id": "run-neg-kw-manager",
+      "name": "Run Negative KW Manager",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "parameters": {
+        "command": "docker exec ppc-yandex-scripts python /app/negative_keyword_manager.py --all-campaigns --days 7"
+      }
+    },
+    {
+      "id": "parse-neg-result",
+      "name": "Parse Classification Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '{}';\nconst result = JSON.parse(stdout.trim().split('\\n').pop());\nreturn [{json: result}];"
+      }
+    },
+    {
+      "id": "send-neg-kw-report",
+      "name": "Send Weekly Negative KW Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [900, 300],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_PPC_CHAT_ID}}",
+        "text": "🔍 *Weekly Negative KW Report*\n\nPeriod: {{$json.period}}\n\n📊 Results:\n• Queries analyzed: {{$json.total_queries_analyzed}}\n• Irrelevant (auto-added as negatives): {{$json.irrelevant}}\n• Competitors (review needed): {{$json.competitors}}\n• Relevant (kept running): {{$json.relevant}}\n\n✅ Negatives added to Yandex.Direct: {{$json.negatives_added}}\n\n{{#if $json.competitor_queries_for_review.length}}⚠️ Competitor queries for review:\\n{{$json.competitor_queries_for_review.slice(0,5).map(q=>q.query).join('\\n')}}{{/if}}\n\nFull log in Google Sheets → Negative KW Log",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    },
+    {
+      "id": "check-competitors-to-review",
+      "name": "Have Competitors to Review?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1120, 300],
+      "parameters": {
+        "conditions": {
+          "number": [{"value1": "={{$json.competitors}}", "operation": "larger", "value2": 0}]
+        }
+      }
+    },
+    {
+      "id": "append-competitors-to-sheets",
+      "name": "Append Competitors to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1340, 200],
+      "parameters": {
+        "operation": "append",
+        "spreadsheetId": "={{$env.GOOGLE_SHEETS_ID}}",
+        "sheetName": "Competitor KWs Review",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Monday 10am Moscow": {"main": [[{"node": "Run Negative KW Manager"}]]},
+    "Run Negative KW Manager": {"main": [[{"node": "Parse Classification Result"}]]},
+    "Parse Classification Result": {"main": [[{"node": "Send Weekly Negative KW Report"}]]},
+    "Send Weekly Negative KW Report": {"main": [[{"node": "Have Competitors to Review?"}]]},
+    "Have Competitors to Review?": {
+      "main": [
+        [{"node": "Append Competitors to Google Sheets"}],
+        []
+      ]
+    }
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["ppc", "negative-keywords", "yandex-direct"]
+}

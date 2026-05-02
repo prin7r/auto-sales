@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: YandexBot
+Allow: /
+
+# Sitemap locations
+Sitemap: https://your-site.ru/sitemap.xml
+
+# Block build artifacts
+Disallow: /.netlify/
+Disallow: /admin/

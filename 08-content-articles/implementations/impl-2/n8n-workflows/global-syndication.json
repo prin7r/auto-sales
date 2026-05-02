@@ -1,0 +1,113 @@
+{
+  "name": "V5 — Global Syndication (English WordPress + Medium)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v5/syndicate-en",
+        "responseMode": "responseNode"
+      },
+      "id": "webhook-syndicate",
+      "name": "Webhook: Syndicate to EN Channels",
+      "type": "n8n-nodes-base.webhook",
+      "position": [240, 300],
+      "notes": "POST body: article JSON with title_ru, body_ru, wordpress_ru_url"
+    },
+    {
+      "parameters": {
+        "command": "=python3 -c \"\nimport json, tempfile, os, subprocess\narticle = json.loads('''{{ JSON.stringify($json) | replace(\"'\", \"'\\\"'\\\"'\") }}''')\nwith tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False, encoding='utf-8') as f:\n    json.dump(article, f, ensure_ascii=False)\n    fname = f.name\nresult = subprocess.run(\n    ['python3', '/scripts/content_enhancer.py', '--draft-file', fname, '--mode', 'adapt_en'],\n    capture_output=True, text=True\n)\nos.unlink(fname)\nprint(result.stdout)\n\""
+      },
+      "id": "claude-en-adaptation",
+      "name": "Claude: English Adaptation",
+      "type": "n8n-nodes-base.executeCommand",
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '{}';\ntry {\n  return [{ json: JSON.parse(stdout) }];\n} catch(e) {\n  return [{ json: { error: 'parse_failed', raw: stdout.slice(0, 500) }}];\n}"
+      },
+      "id": "parse-en-content",
+      "name": "Parse EN Content",
+      "type": "n8n-nodes-base.code",
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "requestMethod": "POST",
+        "url": "={{ $env.WORDPRESS_EN_URL }}/wp-json/wp/v2/posts",
+        "authentication": "basicAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {"name": "title", "value": "={{ $json.title_en }}"},
+            {"name": "content", "value": "={{ $json.body_en }}"},
+            {"name": "status", "value": "publish"},
+            {"name": "excerpt", "value": "={{ $json.meta_description_en }}"}
+          ]
+        },
+        "credentials": {
+          "httpBasicAuth": {
+            "user": "={{ $env.WORDPRESS_EN_USERNAME }}",
+            "password": "={{ $env.WORDPRESS_EN_APP_PASSWORD }}"
+          }
+        }
+      },
+      "id": "publish-wordpress-en",
+      "name": "Publish WordPress EN",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const wpEnResult = $('Publish WordPress EN').first().json;\nconst articleWithUrl = {\n  ...$('Parse EN Content').first().json,\n  wordpress_en_url: wpEnResult.link || ''\n};\nreturn [{ json: articleWithUrl }];"
+      },
+      "id": "add-wp-url",
+      "name": "Add WordPress EN URL",
+      "type": "n8n-nodes-base.code",
+      "position": [900, 400]
+    },
+    {
+      "parameters": {
+        "command": "=python3 -c \"\nimport json, tempfile, os, subprocess\narticle = json.loads('''{{ JSON.stringify($json) | replace(\"'\", \"'\\\"'\\\"'\") }}''')\nwith tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False, encoding='utf-8') as f:\n    json.dump(article, f, ensure_ascii=False)\n    fname = f.name\nresult = subprocess.run(\n    ['python3', '/scripts/medium_syndicator.py', '--article-file', fname],\n    capture_output=True, text=True\n)\nos.unlink(fname)\nprint(result.stdout)\n\""
+      },
+      "id": "publish-medium",
+      "name": "Publish to Medium",
+      "type": "n8n-nodes-base.executeCommand",
+      "position": [1120, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const mediumResult = JSON.parse($('Publish to Medium').first().json.stdout || '{}');\nconst wpUrl = $('Add WordPress EN URL').first().json.wordpress_en_url || '';\nreturn [{ json: {\n  success: true,\n  wordpress_en_url: wpUrl,\n  medium_url: mediumResult.url || '',\n  title_en: $('Parse EN Content').first().json.title_en\n}}];"
+      },
+      "id": "final-summary",
+      "name": "Final Summary",
+      "type": "n8n-nodes-base.code",
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "respond-syndication",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [1560, 300]
+    }
+  ],
+  "connections": {
+    "Webhook: Syndicate to EN Channels": {"main": [[{"node": "Claude: English Adaptation", "type": "main", "index": 0}]]},
+    "Claude: English Adaptation": {"main": [[{"node": "Parse EN Content", "type": "main", "index": 0}]]},
+    "Parse EN Content": {
+      "main": [[
+        {"node": "Publish WordPress EN", "type": "main", "index": 0},
+        {"node": "Add WordPress EN URL", "type": "main", "index": 0}
+      ]]
+    },
+    "Add WordPress EN URL": {"main": [[{"node": "Publish to Medium", "type": "main", "index": 0}]]},
+    "Publish to Medium": {"main": [[{"node": "Final Summary", "type": "main", "index": 0}]]},
+    "Final Summary": {"main": [[{"node": "Respond", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1", "timeout": 300}
+}

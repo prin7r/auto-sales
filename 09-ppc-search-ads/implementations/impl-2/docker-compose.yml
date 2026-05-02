@@ -1,0 +1,44 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ppc_microservice_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ppc_pipeline}
+      POSTGRES_USER: ${POSTGRES_USER:-ppc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_in_production}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./schemas:/schemas:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ppc} -d ${POSTGRES_DB:-ppc_pipeline}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  microservice:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ppc_microservice
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      - POSTGRES_HOST=postgres
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - ./schemas:/app/schemas:ro
+      - microservice_logs:/app/logs
+    command: ["python3", "scripts/scheduler.py"]
+
+volumes:
+  postgres_data:
+  microservice_logs:

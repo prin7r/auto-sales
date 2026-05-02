@@ -1,0 +1,80 @@
+{
+  "name": "WF-3: Monthly NAP Consistency Check",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "months" }],
+          "triggerAtDay": 1,
+          "triggerAtHour": 10
+        }
+      },
+      "name": "Schedule: 1st of Month",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.semrush.com/management/v1/projects/{{ $env.SEMRUSH_LOCATION_ID }}/listing",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": { "name": "Authorization", "value": "Bearer {{ $env.SEMRUSH_API_KEY }}" }
+      },
+      "name": "Semrush Local: Get Listing Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Check NAP consistency across directories\nconst data = $input.first().json;\nconst listings = data.listings || data.directories || [];\n\nconst issues = [];\nconst correct = [];\n\nfor (const listing of listings) {\n  const napMatch = listing.name_match !== false && \n                   listing.address_match !== false && \n                   listing.phone_match !== false;\n  \n  if (napMatch) {\n    correct.push(listing.directory || listing.name);\n  } else {\n    issues.push({\n      directory: listing.directory || listing.name,\n      url: listing.url,\n      issues: [\n        !listing.name_match ? 'Name mismatch' : null,\n        !listing.address_match ? 'Address mismatch' : null,\n        !listing.phone_match ? 'Phone mismatch' : null\n      ].filter(Boolean)\n    });\n  }\n}\n\nconst consistencyRate = listings.length > 0 \n  ? (correct.length / listings.length * 100).toFixed(1) \n  : 0;\n\nreturn [{\n  total_directories: listings.length,\n  correct_count: correct.length,\n  issue_count: issues.length,\n  consistency_rate: parseFloat(consistencyRate),\n  issues: issues,\n  has_issues: issues.length > 0,\n  report_date: new Date().toLocaleDateString('ru-RU')\n}];"
+      },
+      "name": "Code: Check Consistency",
+      "type": "n8n-nodes-base.code",
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.has_issues }}", "value2": true }]
+        }
+      },
+      "name": "IF: Has NAP Issues?",
+      "type": "n8n-nodes-base.if",
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "⚠️ *NAP Аудит: Найдены несоответствия*\n📅 {{ $json.report_date }}\n\nСоответствие: {{ $json.consistency_rate }}% ({{ $json.correct_count }}/{{ $json.total_directories }} каталогов)\nПроблем: {{ $json.issue_count }}\n\n{{ $json.issues.slice(0,5).map(i => `• ${i.directory}: ${i.issues.join(', ')}`).join('\\n') }}\n\n*Исправьте в Semrush Local → Listings*",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: NAP Issues Alert",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1080, 200],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "✅ *NAP Аудит: Всё в порядке*\n📅 {{ $json.report_date }}\n\nСоответствие NAP: {{ $json.consistency_rate }}%\n{{ $json.total_directories }} каталогов — все актуальны\n\nСледующий аудит: 1-е числа следующего месяца",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: NAP OK",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1080, 400],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    }
+  ],
+  "connections": {
+    "Schedule: 1st of Month": { "main": [[{ "node": "Semrush Local: Get Listing Status", "type": "main", "index": 0 }]] },
+    "Semrush Local: Get Listing Status": { "main": [[{ "node": "Code: Check Consistency", "type": "main", "index": 0 }]] },
+    "Code: Check Consistency": { "main": [[{ "node": "IF: Has NAP Issues?", "type": "main", "index": 0 }]] },
+    "IF: Has NAP Issues?": {
+      "main": [
+        [{ "node": "Telegram: NAP Issues Alert", "type": "main", "index": 0 }],
+        [{ "node": "Telegram: NAP OK", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

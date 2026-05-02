@@ -1,0 +1,115 @@
+{
+  "name": "03 — Weekly HubSpot → Customer Match Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "0 3 * * 1" }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Monday 03:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300],
+      "notes": "Weekly sync on Monday at 03:00 UTC. Keeps audience lists fresh."
+    },
+    {
+      "parameters": {
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.HUBSPOT_API_KEY }}" }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "limit", "value": "100" },
+            { "name": "properties", "value": "email,phone,firstname,lastname,hs_lead_status" },
+            { "name": "filterGroups", "value": "[{\"filters\":[{\"propertyName\":\"email\",\"operator\":\"HAS_PROPERTY\"}]}]" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fetch-hubspot-contacts",
+      "name": "Fetch HubSpot Contacts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300],
+      "notes": "Fetch all HubSpot contacts with email. Paginate for >100 contacts."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Transform HubSpot contacts to audience sync format\nconst response = $input.first().json;\nconst contacts = (response.results || []).map(contact => ({\n  email: contact.properties?.email || '',\n  phone: contact.properties?.phone || '',\n  first_name: contact.properties?.firstname || '',\n  last_name: contact.properties?.lastname || '',\n})).filter(c => c.email && c.email.includes('@'));\n\nconsole.log(`[AUDIENCE_SYNC] Processing ${contacts.length} contacts`);\n\nreturn [{ json: {\n  contacts,\n  audience_name: 'HubSpot Leads - B2B Analytics',\n  platforms: ['google', 'meta'],\n  total: contacts.length,\n} }];"
+      },
+      "id": "prepare-contacts",
+      "name": "Prepare Contacts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.PYTHON_API_URL }}/audiences/sync",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "sync-audiences",
+      "name": "Sync to Google + Meta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [850, 300],
+      "notes": "Calls Python API which uploads to Google Customer Match AND Meta Custom Audiences simultaneously"
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $input.first().json;\nconst googleResult = result.platforms?.google || {};\nconst metaResult = result.platforms?.meta || {};\n\nconst msg = [\n  `📋 *Weekly Audience Sync Complete*`,\n  ``,\n  `👥 Total contacts: ${result.total_contacts}`,\n  ``,\n  `🔵 Google Customer Match:`,\n  `  Status: ${googleResult.status || 'unknown'}`,\n  `  Uploaded: ${googleResult.uploaded || 0}`,\n  `  Skipped: ${googleResult.skipped || 0}`,\n  googleResult.error ? `  Error: ${googleResult.error}` : '',\n  ``,\n  `🟣 Meta Custom Audience:`,\n  `  Status: ${metaResult.status || 'unknown'}`,\n  `  Uploaded: ${metaResult.uploaded || 0}`,\n  `  Audience: ${metaResult.audience_name || 'unknown'}`,\n  metaResult.error ? `  Error: ${metaResult.error}` : '',\n  ``,\n  `⏱ Match rates visible in platforms after 24h`,\n].filter(line => line !== '').join('\\n');\n\nreturn [{ json: { message: msg } }];"
+      },
+      "id": "build-sync-report",
+      "name": "Build Sync Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "send-sync-report",
+      "name": "Send Sync Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Monday 03:00 UTC": {
+      "main": [[ { "node": "Fetch HubSpot Contacts", "type": "main", "index": 0 } ]]
+    },
+    "Fetch HubSpot Contacts": {
+      "main": [[ { "node": "Prepare Contacts", "type": "main", "index": 0 } ]]
+    },
+    "Prepare Contacts": {
+      "main": [[ { "node": "Sync to Google + Meta", "type": "main", "index": 0 } ]]
+    },
+    "Sync to Google + Meta": {
+      "main": [[ { "node": "Build Sync Report", "type": "main", "index": 0 } ]]
+    },
+    "Build Sync Report": {
+      "main": [[ { "node": "Send Sync Report", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "description": "Weekly Monday sync: Fetches all HubSpot contacts with email → uploads to Google Customer Match AND Meta Custom Audiences simultaneously. Sends Telegram report with upload stats."
+  }
+}

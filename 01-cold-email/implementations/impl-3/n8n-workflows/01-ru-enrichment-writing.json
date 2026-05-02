@@ -1,0 +1,203 @@
+{
+  "name": "01 - RU Pipeline: Trigga → Claude RU Writer → Coldy",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule: Every 6h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/leads",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_KEY }}" }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "market", "value": "eq.ru" },
+            { "name": "status", "value": "eq.new" },
+            { "name": "select", "value": "*" },
+            { "name": "limit", "value": "30" }
+          ]
+        }
+      },
+      "id": "fetch-ru-leads",
+      "name": "Fetch RU Leads (status=new)",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "split-in-batches",
+      "name": "Process Each Lead",
+      "type": "n8n-nodes-base.splitInBatches",
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.zerobounce.net/v2/validate",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "api_key", "value": "={{ $env.ZEROBOUNCE_API_KEY }}" },
+            { "name": "email", "value": "={{ $json.email }}" },
+            { "name": "ip_address", "value": "" }
+          ]
+        }
+      },
+      "id": "zerobounce-verify",
+      "name": "ZeroBounce Verify",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false },
+          "conditions": [
+            {
+              "id": "email-valid",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "invalid",
+              "operator": { "type": "string", "operation": "notEquals" }
+            }
+          ]
+        }
+      },
+      "id": "filter-valid-emails",
+      "name": "Skip Invalid Emails",
+      "type": "n8n-nodes-base.filter",
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" },
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": []
+        },
+        "body": "={\n  \"model\": \"claude-sonnet-4-6\",\n  \"system\": \"Ты — B2B-специалист по холодным письмам для компании по маркетинговой аналитике.\\n\\nНАШИ УСЛУГИ:\\n- Маркетинговая аналитика и атрибуция для B2B\\n- Измерение ROI маркетинговых вложений\\n- BI-дашборды для маркетинга\\n\\nТИПИЧНЫЙ РЕЗУЛЬТАТ: снижение CAC на 25–35% за 90 дней.\\n\\nПРАВИЛА ПИСЬМА:\\n1. Обращение: Добрый день, {first_name}!\\n2. Структура PAS: Проблема → Усиление → Решение\\n3. Упомяни ОДИН конкретный факт о компании\\n4. Лимит: 65–80 слов в теле письма\\n5. Один CTA: 15-минутный звонок\\n6. НЕ используй: 'хочу предложить', 'гарантированно'\\n7. Стиль: экспертный, не продажный\\n8. Тема: до 7 слов, без вопросов\\n\\nФОРМАТ: JSON только\\n{\\\"subject\\\": \\\"...\\\", \\\"body\\\": \\\"...\\\"}\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Напиши холодное письмо (этап 1).\\n\\nЛИИД:\\n- Имя: {{ $('split-in-batches').item.json.first_name }} {{ $('split-in-batches').item.json.last_name }}\\n- Должность: {{ $('split-in-batches').item.json.position }}\\n- Компания: {{ $('split-in-batches').item.json.company }}\\n- ОКВЭД: {{ $('split-in-batches').item.json.okved }}\\n- Отрасль: {{ $('split-in-batches').item.json.industry }}\\n\\nКОНТЕКСТ (если есть):\\n{{ $('split-in-batches').item.json.enrichment.company_summary || 'Нет данных' }}\\n\\nВерни только JSON с ключами \\\"subject\\\" и \\\"body\\\".\"\n    }\n  ]\n}"
+      },
+      "id": "claude-ru-writer",
+      "name": "Claude RU Email Writer",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.item.json;\nconst text = response.content[0].text;\n\n// Parse JSON from Claude response\nconst jsonMatch = text.match(/\\{[\\s\\S]*\\}/);\nif (!jsonMatch) {\n  throw new Error('No JSON in Claude response: ' + text.slice(0, 200));\n}\n\nconst email = JSON.parse(jsonMatch[0]);\nconst wordCount = email.body.split(/\\s+/).filter(Boolean).length;\n\n// Quality gate\nconst errors = [];\nif (wordCount > 100) errors.push('Too long: ' + wordCount + ' words');\nif (wordCount < 30) errors.push('Too short: ' + wordCount + ' words');\nif (!email.subject) errors.push('Missing subject');\n\nconst lead = $('split-in-batches').item.json;\n\nreturn {\n  lead_id: lead.id,\n  email: lead.email,\n  first_name: lead.first_name,\n  company: lead.company,\n  subject: email.subject,\n  body: email.body,\n  word_count: wordCount,\n  quality_passed: errors.length === 0,\n  quality_errors: errors\n};"
+      },
+      "id": "parse-and-quality-gate",
+      "name": "Parse + Quality Gate",
+      "type": "n8n-nodes-base.code",
+      "position": [1560, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.quality_passed }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ]
+        }
+      },
+      "id": "quality-filter",
+      "name": "Quality Passed?",
+      "type": "n8n-nodes-base.filter",
+      "position": [1780, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.COLDY_API_URL }}/leads",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.COLDY_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "body": "={\n  \"campaign_id\": \"{{ $env.COLDY_CAMPAIGN_ID_RU }}\",\n  \"email\": \"{{ $json.email }}\",\n  \"first_name\": \"{{ $json.first_name }}\",\n  \"company\": \"{{ $json.company }}\",\n  \"custom_variables\": {\n    \"email_subject\": \"{{ $json.subject }}\",\n    \"email_body\": \"{{ $json.body }}\"\n  }\n}"
+      },
+      "id": "add-to-coldy",
+      "name": "Add to Coldy Campaign",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [2000, 260]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/leads",
+        "method": "PATCH",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "id", "value": "=eq.{{ $('parse-and-quality-gate').item.json.lead_id }}" }
+          ]
+        },
+        "sendBody": true,
+        "body": "={\n  \"status\": \"ready\",\n  \"generated_emails\": [{\n    \"stage\": 1,\n    \"subject\": \"{{ $('parse-and-quality-gate').item.json.subject }}\",\n    \"body\": \"{{ $('parse-and-quality-gate').item.json.body }}\"\n  }]\n}"
+      },
+      "id": "update-lead-status",
+      "name": "Update Lead Status → ready",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [2000, 380]
+    }
+  ],
+  "connections": {
+    "Schedule: Every 6h": { "main": [[{ "node": "Fetch RU Leads (status=new)", "type": "main", "index": 0 }]] },
+    "Fetch RU Leads (status=new)": { "main": [[{ "node": "Process Each Lead", "type": "main", "index": 0 }]] },
+    "Process Each Lead": { "main": [[{ "node": "ZeroBounce Verify", "type": "main", "index": 0 }]] },
+    "ZeroBounce Verify": { "main": [[{ "node": "Skip Invalid Emails", "type": "main", "index": 0 }]] },
+    "Skip Invalid Emails": { "main": [[{ "node": "Claude RU Email Writer", "type": "main", "index": 0 }]] },
+    "Claude RU Email Writer": { "main": [[{ "node": "Parse + Quality Gate", "type": "main", "index": 0 }]] },
+    "Parse + Quality Gate": { "main": [[{ "node": "Quality Passed?", "type": "main", "index": 0 }]] },
+    "Quality Passed?": {
+      "main": [
+        [{ "node": "Add to Coldy Campaign", "type": "main", "index": 0 }, { "node": "Update Lead Status → ready", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["ru-pipeline", "coldy", "claude"]
+}

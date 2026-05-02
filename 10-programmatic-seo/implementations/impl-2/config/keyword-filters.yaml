@@ -1,0 +1,85 @@
+# DataForSEO Keyword Discovery Filters
+
+discovery:
+  # Keyword difficulty ceiling (1-100 scale)
+  kd_max: 40
+
+  # Minimum monthly search volume
+  volume_min_google: 100
+  volume_min_yandex: 50  # Lower threshold — Russian market is smaller
+
+  # Keyword must contain the base pattern
+  base_pattern: "marketing"
+
+  # At least one modifier must appear with the base pattern
+  modifiers:
+    - analytics
+    - ROI
+    - benchmark
+    - software
+    - tools
+    - metrics
+    - attribution
+    - funnel
+    - dashboard
+    - reporting
+    - tracking
+    - performance
+    - measurement
+    - spend
+    - budget
+
+  # Exclude keywords containing these terms (branded, irrelevant, spam)
+  exclusions:
+    - free
+    - torrent
+    - crack
+    - porn
+    - reddit   # navigational, won't convert
+    - wikipedia
+
+# Page type classification (determines Claude template)
+page_type_signals:
+  benchmark:
+    keywords: [benchmark, average, typical, industry standard, percentile]
+    priority: high  # High commercial value for B2B analytics
+
+  comparison:
+    keywords: [vs, versus, compare, comparison, alternative, difference]
+    priority: high
+
+  definition:
+    keywords: [what is, definition, meaning, explain, explained]
+    priority: medium
+
+  guide:
+    keywords: [how to, guide, tutorial, step by step, framework]
+    priority: medium
+
+  informational:
+    keywords: []  # default fallback
+    priority: low
+
+# Location targeting
+locations:
+  google:
+    - code: 2840
+      name: "United States"
+      language: en
+    - code: 2826
+      name: "United Kingdom"
+      language: en
+
+  yandex:
+    - code: 2643
+      name: "Russia"
+      language: ru
+    - code: 2112
+      name: "Kazakhstan"
+      language: ru
+
+# Weekly discovery limits (to control DataForSEO API costs)
+limits:
+  seeds_per_week: 20
+  keywords_per_seed: 50
+  max_keywords_per_week: 200  # 200 × avg $0.005 = $1/week DataForSEO cost

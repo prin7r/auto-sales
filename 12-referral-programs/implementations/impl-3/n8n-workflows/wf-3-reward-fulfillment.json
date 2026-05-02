@@ -1,0 +1,146 @@
+{
+  "name": "WF-3: Reward Fulfillment (Deal Closed → YooKassa Payout)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "amocrm-deal-closed",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "name": "Webhook: amoCRM Deal Closed",
+      "type": "n8n-nodes-base.webhook",
+      "position": [200, 300],
+      "webhookId": "amocrm-deal-closed",
+      "notes": "amoCRM → Settings → Webhooks → Deals: Status Changed (Closed Won)"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract deal data from amoCRM webhook payload\nconst body = $input.first().json;\n\n// amoCRM sends: leads[status_changed][0]\nconst deal = body['leads[status_changed]']?.[0] \n  || body.leads?.status_changed?.[0]\n  || body;\n\nconst dealId = deal.id || deal.lead_id;\nconst pipelineId = deal.pipeline_id;\nconst statusId = deal.status_id;\nconst dealValue = parseFloat(deal.price || deal.sale || 0);\n\n// Find referral source custom field\nconst customFields = deal.custom_fields || [];\nconst refCodeField = customFields.find(f => \n  f.id == process.env.AMOCRM_LEAD_FIELD_REF_CODE ||\n  f.name === 'Ref Code'\n);\nconst refCode = refCodeField?.values?.[0]?.value || \n  deal['custom_fields_values']?.find(f => f.field_id == process.env.AMOCRM_LEAD_FIELD_REF_CODE)?.values?.[0]?.value;\n\nif (!refCode) {\n  return [{ skip: true, reason: 'No ref code on deal', deal_id: dealId }];\n}\n\nif (dealValue <= 0) {\n  return [{ skip: true, reason: 'Deal value is 0', deal_id: dealId, ref_code: refCode }];\n}\n\nreturn [{\n  deal_id: dealId,\n  deal_value: dealValue,\n  pipeline_id: pipelineId,\n  status_id: statusId,\n  ref_code: refCode\n}];"
+      },
+      "name": "Code: Parse amoCRM Webhook",
+      "type": "n8n-nodes-base.code",
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.skip }}", "value2": true }]
+        }
+      },
+      "name": "IF: Skip? (no ref or 0 value)",
+      "type": "n8n-nodes-base.if",
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT p.id as partner_id, p.name, p.email, p.telegram_handle, p.telegram_chat_id, p.yookassa_bank_card, p.commission_tier, r.id as referral_id FROM partners p JOIN referrals r ON r.partner_id = p.id WHERE r.amocrm_lead_id = {{ $('Code: Parse amoCRM Webhook').first().json.deal_id }} AND p.status = 'active' LIMIT 1",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Get Partner for Deal",
+      "type": "n8n-nodes-base.postgres",
+      "position": [860, 400],
+      "credentials": { "postgres": { "name": "PostgreSQL Referral" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calculate commission based on tier\nconst partner = $('PostgreSQL: Get Partner for Deal').first().json;\nconst dealData = $('Code: Parse amoCRM Webhook').first().json;\n\nif (!partner || !partner.partner_id) {\n  return [{ skip: true, reason: 'Partner not found for deal', deal_id: dealData.deal_id }];\n}\n\nconst tierRates = {\n  'partner': parseFloat(process.env.COMMISSION_TIER_PARTNER || '15'),\n  'silver': parseFloat(process.env.COMMISSION_TIER_SILVER || '17'),\n  'gold': parseFloat(process.env.COMMISSION_TIER_GOLD || '20')\n};\n\nconst commissionRate = tierRates[partner.commission_tier] || 15;\nconst commissionAmount = Math.round(dealData.deal_value * commissionRate / 100 * 100) / 100;\n\n// Minimum payout check (YooKassa minimum is ₽100)\nif (commissionAmount < 100) {\n  return [{ \n    skip: true, \n    reason: `Commission too small: ₽${commissionAmount} (minimum ₽100)`,\n    partner_id: partner.partner_id\n  }];\n}\n\nreturn [{\n  partner_id: partner.partner_id,\n  referral_id: partner.referral_id,\n  partner_name: partner.name,\n  partner_telegram_handle: partner.telegram_handle,\n  partner_telegram_chat_id: partner.telegram_chat_id,\n  partner_card: partner.yookassa_bank_card,\n  commission_rate: commissionRate,\n  commission_amount: commissionAmount,\n  deal_value: dealData.deal_value,\n  deal_id: dealData.deal_id\n}];"
+      },
+      "name": "Code: Calculate Commission",
+      "type": "n8n-nodes-base.code",
+      "position": [1080, 400]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO payouts (partner_id, referral_id, amount, commission_rate, deal_value, payout_method, yookassa_status) VALUES ({{ $json.partner_id }}, {{ $json.referral_id }}, {{ $json.commission_amount }}, {{ $json.commission_rate }}, {{ $json.deal_value }}, 'bank_card', 'pending') RETURNING id",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Create Payout Record",
+      "type": "n8n-nodes-base.postgres",
+      "position": [1300, 400],
+      "credentials": { "postgres": { "name": "PostgreSQL Referral" } }
+    },
+    {
+      "parameters": {
+        "url": "https://api.yookassa.ru/v3/payouts",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "httpBasicAuth": {
+          "user": "={{ $env.YOOKASSA_SHOP_ID }}",
+          "password": "={{ $env.YOOKASSA_SECRET_KEY }}"
+        },
+        "sendBody": true,
+        "bodyContentType": "json",
+        "jsonBody": "={\n  \"amount\": {\n    \"value\": \"{{ $('Code: Calculate Commission').first().json.commission_amount.toFixed(2) }}\",\n    \"currency\": \"RUB\"\n  },\n  \"payout_destination_data\": {\n    \"type\": \"bank_card\",\n    \"card\": {\n      \"number\": \"{{ $('Code: Calculate Commission').first().json.partner_card }}\"\n    }\n  },\n  \"description\": \"Партнёрская комиссия {{ $env.COMPANY_NAME }} — {{ $('Code: Calculate Commission').first().json.commission_rate }}% от сделки #{{ $('Code: Calculate Commission').first().json.deal_id }}\",\n  \"metadata\": {\n    \"partner_id\": {{ $('Code: Calculate Commission').first().json.partner_id }},\n    \"deal_id\": {{ $('Code: Calculate Commission').first().json.deal_id }},\n    \"ref_code\": \"{{ $('Code: Parse amoCRM Webhook').first().json.ref_code }}\"\n  }\n}",
+        "options": {
+          "headers": {
+            "parameters": [
+              { "name": "Idempotence-Key", "value": "={{ 'payout-' + $('Code: Calculate Commission').first().json.partner_id + '-' + $('Code: Calculate Commission').first().json.deal_id }}" }
+            ]
+          }
+        }
+      },
+      "name": "YooKassa: Create Payout",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1520, 400]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE payouts SET yookassa_payout_id = '{{ $json.id }}', yookassa_status = '{{ $json.status }}', processed_at = NOW() WHERE id = {{ $('PostgreSQL: Create Payout Record').first().json.id }};\nUPDATE referrals SET status = 'paid', deal_closed_at = NOW(), deal_value = {{ $('Code: Calculate Commission').first().json.deal_value }} WHERE id = {{ $('Code: Calculate Commission').first().json.referral_id }};",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Update Payout Status",
+      "type": "n8n-nodes-base.postgres",
+      "position": [1740, 400],
+      "credentials": { "postgres": { "name": "PostgreSQL Referral" } }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Code: Calculate Commission').first().json.partner_telegram_chat_id || $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "💰 *Выплата отправлена!*\n\n{{ $('Code: Calculate Commission').first().json.partner_name }}, ваш реферал стал клиентом!\n\nСумма выплаты: *₽{{ $('Code: Calculate Commission').first().json.commission_amount.toLocaleString('ru-RU') }}*\n({{ $('Code: Calculate Commission').first().json.commission_rate }}% от сделки ₽{{ $('Code: Calculate Commission').first().json.deal_value.toLocaleString('ru-RU') }})\n\nДеньги поступят на карту в течение 1-3 рабочих дней.\n\nСпасибо за партнёрство! 🙏",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: DM to Partner",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1960, 400],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "✅ *Выплата создана в ЮKassa*\n\nПартнёр: {{ $('Code: Calculate Commission').first().json.partner_name }}\nСумма: ₽{{ $('Code: Calculate Commission').first().json.commission_amount }}\nСделка: #{{ $('Code: Calculate Commission').first().json.deal_id }} (₽{{ $('Code: Calculate Commission').first().json.deal_value }})\nYooKassa ID: {{ $('YooKassa: Create Payout').first().json.id }}\nСтатус: {{ $('YooKassa: Create Payout').first().json.status }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: Internal Payout Alert",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1960, 560],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    }
+  ],
+  "connections": {
+    "Webhook: amoCRM Deal Closed": { "main": [[{ "node": "Code: Parse amoCRM Webhook", "type": "main", "index": 0 }]] },
+    "Code: Parse amoCRM Webhook": { "main": [[{ "node": "IF: Skip? (no ref or 0 value)", "type": "main", "index": 0 }]] },
+    "IF: Skip? (no ref or 0 value)": {
+      "main": [
+        [],
+        [{ "node": "PostgreSQL: Get Partner for Deal", "type": "main", "index": 0 }]
+      ]
+    },
+    "PostgreSQL: Get Partner for Deal": { "main": [[{ "node": "Code: Calculate Commission", "type": "main", "index": 0 }]] },
+    "Code: Calculate Commission": { "main": [[{ "node": "PostgreSQL: Create Payout Record", "type": "main", "index": 0 }]] },
+    "PostgreSQL: Create Payout Record": { "main": [[{ "node": "YooKassa: Create Payout", "type": "main", "index": 0 }]] },
+    "YooKassa: Create Payout": { "main": [[{ "node": "PostgreSQL: Update Payout Status", "type": "main", "index": 0 }]] },
+    "PostgreSQL: Update Payout Status": {
+      "main": [
+        [
+          { "node": "Telegram: DM to Partner", "type": "main", "index": 0 },
+          { "node": "Telegram: Internal Payout Alert", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

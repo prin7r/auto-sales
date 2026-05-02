@@ -1,0 +1,142 @@
+{
+  "name": "pSEO — Content Generator (GigaChat → Hugo YAML)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "weeks", "weeksInterval": 1 }]
+        }
+      },
+      "name": "Weekly Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [250, 300],
+      "id": "schedule-trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/repos/={{ $env.GITHUB_REPO_OWNER }}/={{ $env.GITHUB_REPO_NAME }}/contents/data/industries.yaml",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "Accept", "value": "application/vnd.github+json" },
+              { "name": "X-GitHub-Api-Version", "value": "2022-11-28" }
+            ]
+          }
+        }
+      },
+      "name": "Read Industries YAML",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [450, 300],
+      "id": "read-yaml"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decode base64 GitHub content\nconst content = Buffer.from($input.first().json.content, 'base64').toString('utf-8');\n// Parse YAML manually (n8n has js-yaml available)\nconst yaml = require('js-yaml');\nconst data = yaml.load(content);\n\n// Filter rows where content is missing or empty\nconst pending = data.industries.filter(ind => !ind.content_ru || ind.content_ru.trim() === '');\n\n// Return max batch of 10 per run\nconst batch = pending.slice(0, 10);\n\nreturn batch.map(ind => ({ json: ind }));"
+      },
+      "name": "Filter Empty Content",
+      "type": "n8n-nodes-base.code",
+      "position": [650, 300],
+      "id": "filter-empty"
+    },
+    {
+      "parameters": {
+        "url": "=https://gigachat.devices.sberbank.ru/api/v1/chat/completions",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "Content-Type", "value": "application/json" }
+            ]
+          }
+        },
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"model\": \"{{ $env.GIGACHAT_MODEL }}\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Ты эксперт по B2B маркетинговой аналитике. Пишешь профессиональные, информативные тексты на русском языке для корпоративной аудитории. Каждый текст должен содержать конкретные данные, цифры, бенчмарки и практические выводы. Минимум 500 слов. Без воды. Без рекламных призывов.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Напиши детальный обзор метрик маркетинговой аналитики для отрасли '{{ $json.name_ru }}'. Включи: 1) Средний ROI маркетинга в этой отрасли, 2) Типичная стоимость привлечения клиента (CAC), 3) Ключевые каналы привлечения и их эффективность, 4) Основные KPI которые отслеживают маркетологи в этой отрасли, 5) Типичные ошибки в маркетинговой аналитике, 6) Как улучшить результаты. Средний маркетинговый бюджет в отрасли: {{ $json.avg_marketing_budget_pct }}% от выручки. Средний CAC: ₽{{ $json.avg_cac_rub }}.\"\n    }\n  ]\n}"
+        }
+      },
+      "name": "GigaChat API — Generate RU Content",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [850, 300],
+      "id": "gigachat-api"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Quality gate — check generated content before saving\nconst content = $input.first().json.choices[0].message.content;\nconst industryId = $input.first().json._industry_id;\n\nconst wordCount = content.split(/\\s+/).filter(w => w.length > 0).length;\nconst hasNumbers = /\\d/.test(content);\nconst hasPercent = /%|процент/i.test(content);\nconst noPlaceholders = !content.includes('INSERT_') && !content.includes('[placeholder]');\nconst minLength = wordCount >= 400;\n\nconst qualityScore = [\n  wordCount >= 400 ? 1 : 0,\n  wordCount >= 500 ? 1 : 0,\n  hasNumbers ? 1 : 0,\n  hasPercent ? 1 : 0,\n  noPlaceholders ? 1 : 0\n].reduce((a, b) => a + b, 0);\n\nif (qualityScore < 3) {\n  // Log failure and skip\n  return [{ json: { status: 'quality_fail', industry_id: industryId, word_count: wordCount, score: qualityScore, content_preview: content.slice(0, 200) } }];\n}\n\nreturn [{ json: {\n  status: 'pass',\n  industry_id: industryId,\n  content_ru: content,\n  word_count: wordCount,\n  quality_score: qualityScore\n}}];"
+      },
+      "name": "Quality Gate",
+      "type": "n8n-nodes-base.code",
+      "position": [1050, 300],
+      "id": "quality-gate"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [{ "value1": "={{ $json.status }}", "value2": "pass" }]
+        }
+      },
+      "name": "Pass or Fail?",
+      "type": "n8n-nodes-base.if",
+      "position": [1250, 300],
+      "id": "quality-check"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/={{ $env.GITHUB_REPO_OWNER }}/={{ $env.GITHUB_REPO_NAME }}/dispatches",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"event_type\": \"content-update\",\n  \"client_payload\": {\n    \"industry_id\": \"{{ $json.industry_id }}\",\n    \"content_ru\": {{ JSON.stringify($json.content_ru) }},\n    \"word_count\": {{ $json.word_count }}\n  }\n}"
+        }
+      },
+      "name": "Trigger GitHub Action (Write YAML)",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1450, 200],
+      "id": "github-dispatch"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.NETLIFY_DEPLOY_HOOK_URL }}",
+        "method": "POST"
+      },
+      "name": "Trigger Netlify Deploy",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1650, 200],
+      "id": "netlify-deploy"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "method": "POST",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"text\": \"⚠️ pSEO Quality Gate FAILED for industry: {{ $json.industry_id }}\\nWord count: {{ $json.word_count }}\\nScore: {{ $json.quality_score }}/5\\nPreview: {{ $json.content_preview }}\"\n}"
+        }
+      },
+      "name": "Alert — Quality Fail",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1450, 400],
+      "id": "slack-fail-alert"
+    }
+  ],
+  "connections": {
+    "Weekly Trigger": { "main": [[{ "node": "Read Industries YAML", "type": "main", "index": 0 }]] },
+    "Read Industries YAML": { "main": [[{ "node": "Filter Empty Content", "type": "main", "index": 0 }]] },
+    "Filter Empty Content": { "main": [[{ "node": "GigaChat API — Generate RU Content", "type": "main", "index": 0 }]] },
+    "GigaChat API — Generate RU Content": { "main": [[{ "node": "Quality Gate", "type": "main", "index": 0 }]] },
+    "Quality Gate": { "main": [[{ "node": "Pass or Fail?", "type": "main", "index": 0 }]] },
+    "Pass or Fail?": {
+      "main": [
+        [{ "node": "Trigger GitHub Action (Write YAML)", "type": "main", "index": 0 }],
+        [{ "node": "Alert — Quality Fail", "type": "main", "index": 0 }]
+      ]
+    },
+    "Trigger GitHub Action (Write YAML)": { "main": [[{ "node": "Trigger Netlify Deploy", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

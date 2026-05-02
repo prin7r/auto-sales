@@ -1,0 +1,222 @@
+// Refferq PostgreSQL Schema
+// Prisma schema for referral platform
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Affiliate partners
+model Affiliate {
+  id              String   @id @default(cuid())
+  email           String   @unique
+  firstName       String
+  lastName        String
+  company         String?
+  country         String   @default("RU")
+  currency        String   @default("RUB")  // RUB | USD | EUR | other
+  timezone        String   @default("Europe/Moscow")
+
+  // Tracking
+  referralCode    String   @unique @default(cuid())
+  cookieDuration  Int      @default(90) // days
+
+  // Payment info
+  paymentMethod   String?  // stripe_connect | yookassa | wise | manual
+  stripeAccountId String?  // Stripe Connect account ID (global)
+  yookassaCardNumber String? // YooKassa card/account (RU)
+  wiseRecipientId String?  // Wise recipient ID (other)
+
+  // Program settings
+  commissionPercent Float  @default(20.0)
+  commissionPeriodMonths Int @default(12)
+
+  // Status
+  status          AffiliateStatus @default(PENDING)
+  approvedAt      DateTime?
+
+  // CRM routing
+  hubspotContactId String?
+  amocrmContactId  String?
+  telegramUserId   String?
+
+  // Relations
+  conversions     Conversion[]
+  payouts         Payout[]
+  notifications   AffiliateNotification[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([referralCode])
+  @@index([country])
+  @@index([status])
+}
+
+enum AffiliateStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  CHURNED
+}
+
+// Conversion events (referral tracked)
+model Conversion {
+  id              String   @id @default(cuid())
+  affiliateId     String
+  affiliate       Affiliate @relation(fields: [affiliateId], references: [id])
+
+  // Source attribution
+  referralCode    String
+  referralUrl     String?
+  utmSource       String?
+  utmMedium       String?
+
+  // Lead/customer data
+  customerEmail   String
+  customerCompany String?
+  customerCountry String?
+
+  // Deal data (populated on close)
+  dealValue       Float?
+  dealCurrency    String?
+  dealClosedAt    DateTime?
+
+  // Attribution tracking
+  firstTouchAt    DateTime @default(now())
+  cookieSetAt     DateTime @default(now())
+  conversionType  ConversionType @default(LEAD)
+
+  // Commission
+  commissionAmount Float?
+  commissionStatus CommissionStatus @default(PENDING)
+
+  // CRM references
+  hubspotDealId   String?
+  amocrmLeadId    String?
+
+  // Fraud detection
+  ipAddress       String?
+  userAgent       String?
+  isFraudSuspect  Boolean @default(false)
+  fraudReason     String?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([affiliateId])
+  @@index([referralCode])
+  @@index([customerEmail])
+  @@index([conversionType])
+}
+
+enum ConversionType {
+  CLICK
+  LEAD
+  TRIAL
+  PAID
+}
+
+enum CommissionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+// Payout records
+model Payout {
+  id              String   @id @default(cuid())
+  affiliateId     String
+  affiliate       Affiliate @relation(fields: [affiliateId], references: [id])
+
+  amount          Float
+  currency        String   // RUB | USD | EUR
+  amountUSD       Float?   // normalized amount for reporting
+
+  // Payment gateway
+  gateway         PayoutGateway
+  gatewayPayoutId String?  // external payout ID
+  gatewayStatus   String?  // gateway-specific status
+
+  // Status
+  status          PayoutStatus @default(PENDING)
+  requestedAt     DateTime @default(now())
+  processedAt     DateTime?
+  failedAt        DateTime?
+  failureReason   String?
+
+  // Audit
+  initiatedBy     String?  // user or system
+  notes           String?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([affiliateId])
+  @@index([status])
+  @@index([gateway])
+}
+
+enum PayoutGateway {
+  STRIPE_CONNECT
+  YOOKASSA
+  WISE
+  MANUAL
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+// Notification log
+model AffiliateNotification {
+  id              String   @id @default(cuid())
+  affiliateId     String
+  affiliate       Affiliate @relation(fields: [affiliateId], references: [id])
+
+  channel         NotificationChannel
+  type            String   // welcome | new_conversion | payout_sent | payout_failed
+  subject         String?
+  body            String
+
+  sentAt          DateTime?
+  deliveredAt     DateTime?
+  failedAt        DateTime?
+  error           String?
+
+  createdAt       DateTime @default(now())
+
+  @@index([affiliateId])
+  @@index([channel])
+}
+
+enum NotificationChannel {
+  EMAIL
+  TELEGRAM
+  SLACK
+}
+
+// Program analytics snapshot (weekly)
+model AnalyticsSnapshot {
+  id              String   @id @default(cuid())
+  snapshotDate    DateTime @unique
+
+  totalAffiliates Int
+  activeAffiliates Int
+  totalConversions Int
+  totalRevenue    Float
+  totalPaid       Float
+  avgCommission   Float
+  topAffiliateId  String?
+
+  createdAt       DateTime @default(now())
+}

@@ -1,0 +1,51 @@
+{
+  "name": "01 - Apify ETL: Collect Jobs Every 30 Min",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "minutes", "minutesInterval": 30 }]
+        }
+      },
+      "id": "schedule",
+      "name": "Every 30 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://api:3002/webhooks/n8n/collect-jobs",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-N8N-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "body": "={\n  \"platforms\": [\"upwork\", \"pph\", \"freelancer\"]\n}"
+      },
+      "id": "trigger-collection",
+      "name": "Trigger Job Collection",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log collection trigger\nconst result = $input.item.json;\nconsole.log('Job collection triggered:', JSON.stringify(result));\nreturn result;"
+      },
+      "id": "log-result",
+      "name": "Log Result",
+      "type": "n8n-nodes-base.code",
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Every 30 Minutes": { "main": [[{ "node": "Trigger Job Collection", "type": "main", "index": 0 }]] },
+    "Trigger Job Collection": { "main": [[{ "node": "Log Result", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["apify", "etl", "collection"]
+}

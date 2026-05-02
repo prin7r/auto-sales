@@ -1,0 +1,410 @@
+{
+  "name": "FP-S3: RU Affiliate Payout via YooKassa",
+  "description": "Triggered on payout.approved webhook from FirstPromoter. For Russian affiliates (country=RU or currency=RUB), calls YooKassa Payout API directly via HTTP module. Logs event to amoCRM contact. Sends Telegram DM confirmation. Falls back to Slack ops alert on failure.",
+  "version": 2,
+  "metadata": {
+    "version": 1,
+    "scenario_name": "FP-S3: RU Affiliate Payout via YooKassa",
+    "tags": ["firstpromoter", "payouts", "yookassa", "russian-market"]
+  },
+  "blueprint": {
+    "flow": [
+      {
+        "id": 1,
+        "module": "gateway:CustomWebHook",
+        "version": 2,
+        "parameters": {
+          "hook": "{{REPLACE_WITH_WEBHOOK_ID_AFTER_IMPORT}}",
+          "maxResults": 1
+        },
+        "metadata": {
+          "designer": { "x": 0, "y": 0 },
+          "restore": {
+            "hook": {
+              "label": "FirstPromoter: Payout Approved"
+            }
+          }
+        }
+      },
+      {
+        "id": 2,
+        "module": "builtin:BasicFeeder",
+        "version": 1,
+        "parameters": {},
+        "filter": {
+          "name": "Only payout.approved events",
+          "conditions": [
+            [
+              {
+                "a": "{{1.event}}",
+                "b": "payout.approved",
+                "o": "equal"
+              }
+            ]
+          ]
+        },
+        "metadata": {
+          "designer": { "x": 300, "y": 0 }
+        }
+      },
+      {
+        "id": 3,
+        "module": "http:ActionSendData",
+        "version": 3,
+        "parameters": {
+          "handleErrors": true,
+          "useNewZLibDeCompress": true
+        },
+        "mapper": {
+          "url": "https://firstpromoter.com/api/v1/affiliates/show",
+          "method": "GET",
+          "headers": [
+            {
+              "name": "x-api-key",
+              "value": "{{FIRSTPROMOTER_API_KEY}}"
+            }
+          ],
+          "qs": [
+            {
+              "name": "id",
+              "value": "{{1.data.affiliate_id}}"
+            }
+          ],
+          "bodyType": "raw",
+          "parseResponse": true
+        },
+        "metadata": {
+          "designer": { "x": 600, "y": 0 },
+          "note": "Fetch full affiliate details including country, currency, card info"
+        }
+      },
+      {
+        "id": 4,
+        "module": "builtin:BasicFeeder",
+        "version": 1,
+        "parameters": {},
+        "filter": {
+          "name": "Only Russian affiliates",
+          "conditions": [
+            [
+              {
+                "a": "{{3.body.profile.country}}",
+                "b": "RU",
+                "o": "equal"
+              }
+            ],
+            [
+              {
+                "a": "{{3.body.profile.payout_currency}}",
+                "b": "RUB",
+                "o": "equal"
+              }
+            ]
+          ]
+        },
+        "metadata": {
+          "designer": { "x": 900, "y": 0 },
+          "note": "Filter: only process Russian affiliate payouts (others handled by FirstPromoter PayPal natively)"
+        }
+      },
+      {
+        "id": 5,
+        "module": "builtin:BasicFeeder",
+        "version": 1,
+        "parameters": {},
+        "filter": {
+          "name": "Minimum payout amount check",
+          "conditions": [
+            [
+              {
+                "a": "{{1.data.amount}}",
+                "b": "1000",
+                "o": "greaterThanOrEqual"
+              }
+            ]
+          ]
+        },
+        "metadata": {
+          "designer": { "x": 1200, "y": 0 },
+          "note": "YooKassa minimum payout is 1000 RUB"
+        }
+      },
+      {
+        "id": 6,
+        "module": "http:ActionSendData",
+        "version": 3,
+        "parameters": {
+          "handleErrors": true,
+          "useNewZLibDeCompress": true
+        },
+        "mapper": {
+          "url": "{{YOOKASSA_PAYOUT_API_URL}}",
+          "method": "POST",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Basic {{YOOKASSA_BASIC_AUTH}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Idempotence-Key",
+              "value": "{{YOOKASSA_IDEMPOTENCY_PREFIX}}{{1.data.id}}"
+            }
+          ],
+          "bodyType": "json",
+          "body": {
+            "amount": {
+              "value": "{{formatNumber(1.data.amount, 2)}}",
+              "currency": "RUB"
+            },
+            "payout_destination_data": {
+              "type": "bank_card",
+              "card": {
+                "number": "{{3.body.profile.bank_card_number}}"
+              }
+            },
+            "description": "Партнёрское вознаграждение {{formatDate(now; 'MMMM YYYY')}} | {{3.body.profile.first_name}} {{3.body.profile.last_name}}",
+            "metadata": {
+              "affiliate_id": "{{3.body.id}}",
+              "firstpromoter_payout_id": "{{1.data.id}}",
+              "affiliate_email": "{{3.body.email}}"
+            }
+          },
+          "parseResponse": true
+        },
+        "metadata": {
+          "designer": { "x": 1500, "y": 0 },
+          "note": "Call YooKassa Payout API — bank card transfer. Idempotency key prevents duplicate payouts."
+        }
+      },
+      {
+        "id": 7,
+        "module": "builtin:Router",
+        "version": 1,
+        "parameters": {},
+        "metadata": {
+          "designer": { "x": 1800, "y": 0 },
+          "note": "Route based on YooKassa response status"
+        },
+        "routes": [
+          {
+            "flow": [
+              {
+                "id": 10,
+                "module": "amocrm:ActionCreateNote",
+                "version": 1,
+                "parameters": {},
+                "filter": {
+                  "name": "YooKassa success (status = succeeded or pending)",
+                  "conditions": [
+                    [
+                      {
+                        "a": "{{6.body.status}}",
+                        "b": "succeeded",
+                        "o": "equal"
+                      }
+                    ],
+                    [
+                      {
+                        "a": "{{6.body.status}}",
+                        "b": "pending",
+                        "o": "equal"
+                      }
+                    ]
+                  ]
+                },
+                "mapper": {
+                  "element_type": "contact",
+                  "element_id": "{{3.body.profile.amocrm_contact_id}}",
+                  "note_type": "COMMON",
+                  "params": {
+                    "text": "✅ Выплата YooKassa\nСумма: ₽{{1.data.amount}}\nСтатус: {{6.body.status}}\nID транзакции: {{6.body.id}}\nДата: {{formatDate(now; 'DD.MM.YYYY HH:mm')}}\nFirstPromoter payout ID: {{1.data.id}}"
+                  }
+                },
+                "metadata": {
+                  "designer": { "x": 2100, "y": -200 },
+                  "note": "Log payout event to amoCRM contact note"
+                }
+              },
+              {
+                "id": 11,
+                "module": "http:ActionSendData",
+                "version": 3,
+                "parameters": {
+                  "handleErrors": true,
+                  "useNewZLibDeCompress": true
+                },
+                "mapper": {
+                  "url": "https://api.telegram.org/bot{{TELEGRAM_BOT_TOKEN}}/sendMessage",
+                  "method": "POST",
+                  "headers": [
+                    {
+                      "name": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "bodyType": "json",
+                  "body": {
+                    "chat_id": "{{3.body.profile.telegram_chat_id}}",
+                    "text": "💸 Выплата отправлена!\n\nСумма: ₽{{1.data.amount}}\nСтатус: {{if(6.body.status == \"succeeded\", \"Зачислено ✅\", \"В обработке ⏳\")}}\nДата: {{formatDate(now; 'DD.MM.YYYY HH:mm')}}\nID транзакции: {{6.body.id}}\n\nДеньги поступят на карту в течение 1–3 рабочих дней. Спасибо за работу с нами! 🙏",
+                    "parse_mode": "HTML"
+                  }
+                },
+                "filter": {
+                  "name": "Telegram notify only if affiliate has chat_id",
+                  "conditions": [
+                    [
+                      {
+                        "a": "{{3.body.profile.telegram_chat_id}}",
+                        "b": "",
+                        "o": "notEqual"
+                      }
+                    ]
+                  ]
+                },
+                "metadata": {
+                  "designer": { "x": 2100, "y": -50 },
+                  "note": "Send Telegram DM to affiliate with payout confirmation"
+                }
+              },
+              {
+                "id": 12,
+                "module": "slack:ActionPostMessage",
+                "version": 1,
+                "parameters": {},
+                "mapper": {
+                  "channel": "{{SLACK_AFFILIATES_CHANNEL}}",
+                  "text": "RU payout sent",
+                  "blocks": [
+                    {
+                      "type": "section",
+                      "text": {
+                        "type": "mrkdwn",
+                        "text": "*✅ RU Payout Sent via YooKassa*\n\n*Affiliate:* {{3.body.profile.first_name}} {{3.body.profile.last_name}}\n*Amount:* ₽{{1.data.amount}}\n*YooKassa status:* {{6.body.status}}\n*Transaction ID:* `{{6.body.id}}`\n*Card (masked):* ****{{right(3.body.profile.bank_card_number; 4)}}"
+                      }
+                    }
+                  ]
+                },
+                "metadata": {
+                  "designer": { "x": 2100, "y": 100 },
+                  "note": "Slack notification on successful payout"
+                }
+              }
+            ]
+          },
+          {
+            "flow": [
+              {
+                "id": 20,
+                "module": "slack:ActionPostMessage",
+                "version": 1,
+                "parameters": {},
+                "filter": {
+                  "name": "YooKassa failure",
+                  "conditions": [
+                    [
+                      {
+                        "a": "{{6.body.status}}",
+                        "b": "canceled",
+                        "o": "equal"
+                      }
+                    ]
+                  ]
+                },
+                "mapper": {
+                  "channel": "{{SLACK_OPS_CHANNEL}}",
+                  "text": "YooKassa payout FAILED — manual action required",
+                  "blocks": [
+                    {
+                      "type": "section",
+                      "text": {
+                        "type": "mrkdwn",
+                        "text": "*🚨 YooKassa Payout FAILED — Manual Action Required*\n\n*Affiliate:* {{3.body.profile.first_name}} {{3.body.profile.last_name}} ({{3.body.email}})\n*Amount:* ₽{{1.data.amount}}\n*YooKassa status:* {{6.body.status}}\n*Rejection reason:* {{6.body.cancellation_details.reason}}\n*FirstPromoter Payout ID:* {{1.data.id}}\n\n*Action needed:* Check card details in affiliate profile and process manually."
+                      }
+                    },
+                    {
+                      "type": "actions",
+                      "elements": [
+                        {
+                          "type": "button",
+                          "style": "danger",
+                          "text": {
+                            "type": "plain_text",
+                            "text": "View Affiliate in FirstPromoter"
+                          },
+                          "url": "https://{{FIRSTPROMOTER_SUBDOMAIN}}.firstpromoter.com/affiliates/{{3.body.id}}"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "metadata": {
+                  "designer": { "x": 2100, "y": 300 },
+                  "note": "Alert #affiliates-ops on YooKassa failure"
+                }
+              },
+              {
+                "id": 21,
+                "module": "http:ActionSendData",
+                "version": 3,
+                "parameters": {
+                  "handleErrors": true,
+                  "useNewZLibDeCompress": true
+                },
+                "mapper": {
+                  "url": "https://api.telegram.org/bot{{TELEGRAM_BOT_TOKEN}}/sendMessage",
+                  "method": "POST",
+                  "headers": [
+                    {
+                      "name": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "bodyType": "json",
+                  "body": {
+                    "chat_id": "{{3.body.profile.telegram_chat_id}}",
+                    "text": "⚠️ Проблема с выплатой\n\nК сожалению, выплата ₽{{1.data.amount}} не прошла.\n\nПричина: {{6.body.cancellation_details.reason}}\n\nПожалуйста, проверьте данные вашей карты в партнёрском кабинете:\nhttps://partners.yourcompany.com\n\nНаш менеджер свяжется с вами в течение одного рабочего дня."
+                  }
+                },
+                "filter": {
+                  "name": "Notify affiliate if has Telegram",
+                  "conditions": [
+                    [
+                      {
+                        "a": "{{3.body.profile.telegram_chat_id}}",
+                        "b": "",
+                        "o": "notEqual"
+                      }
+                    ]
+                  ]
+                },
+                "metadata": {
+                  "designer": { "x": 2100, "y": 450 },
+                  "note": "Notify affiliate via Telegram about failed payout"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "instant": true,
+      "version": 1,
+      "scenario": {
+        "roundtrips": 1,
+        "maxErrors": 1,
+        "autoCommit": true,
+        "autoCommitTriggerLast": true,
+        "sequential": true,
+        "confidential": false,
+        "dataloss": false,
+        "dlq": false,
+        "freshVariables": false
+      }
+    }
+  }
+}

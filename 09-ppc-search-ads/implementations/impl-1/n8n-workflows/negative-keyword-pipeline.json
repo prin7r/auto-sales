@@ -1,0 +1,157 @@
+{
+  "name": "PPC Weekly Negative Keyword Pipeline — Monday 7am",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {"interval": [{"field": "cronExpression", "expression": "0 7 * * 1"}]}
+      },
+      "id": "cron-weekly",
+      "name": "Every Monday 7am UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/scripts/google_ads_client.py --sqr --days 7 --output /tmp/google_sqr.json && echo 'Google SQR pulled'"
+      },
+      "id": "pull-google-sqr",
+      "name": "Pull Google Ads SQR",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [450, 200],
+      "notes": "Pull 7-day search query report from Google Ads"
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/scripts/yandex_direct_client.py --sqr --days 7 --output /tmp/yandex_sqr.json && echo 'Yandex SQR pulled'"
+      },
+      "id": "pull-yandex-sqr",
+      "name": "Pull Yandex SQR",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [450, 400],
+      "notes": "Pull 7-day SQR from Yandex.Direct"
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/scripts/negative_keyword_classifier.py --terms-file /tmp/google_sqr.json --output /tmp/google_classified.json"
+      },
+      "id": "classify-google",
+      "name": "Claude: Classify Google Terms",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [700, 200],
+      "notes": "Claude classifies each search term: relevant / irrelevant / competitor"
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/scripts/negative_keyword_classifier.py --terms-file /tmp/yandex_sqr.json --output /tmp/yandex_classified.json"
+      },
+      "id": "classify-yandex",
+      "name": "Claude: Classify Yandex Terms",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [700, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const google = JSON.parse(require('fs').readFileSync('/tmp/google_classified.json', 'utf8') || '[]');\nconst yandex = JSON.parse(require('fs').readFileSync('/tmp/yandex_classified.json', 'utf8') || '[]');\n\nconst gNegatives = google.filter(t => t.auto_add_negative);\nconst yNegatives = yandex.filter(t => t.auto_add_negative);\nconst gCompetitors = google.filter(t => t.classification === 'competitor');\nconst yCompetitors = yandex.filter(t => t.classification === 'competitor');\n\nreturn [{ json: {\n  google_negatives: gNegatives.map(t => t.term),\n  yandex_negatives: yNegatives.map(t => t.term),\n  competitor_terms: [...gCompetitors, ...yCompetitors].map(t => ({term: t.term, platform: t.platform})),\n  summary: {\n    google_classified: google.length,\n    google_auto_negated: gNegatives.length,\n    yandex_classified: yandex.length,\n    yandex_auto_negated: yNegatives.length,\n    competitors_flagged: gCompetitors.length + yCompetitors.length,\n  }\n} }];"
+      },
+      "id": "merge-results",
+      "name": "Merge Classification Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [950, 300],
+      "notes": "Combine Google + Yandex classified terms, extract negatives and competitors"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.google_negatives.length + $json.yandex_negatives.length }}",
+              "rightValue": 0,
+              "operator": {"type": "number", "operation": "gt"}
+            }
+          ]
+        }
+      },
+      "id": "has-negatives",
+      "name": "Any Terms to Negate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1150, 300]
+    },
+    {
+      "parameters": {
+        "command": "python3 -c \"\nimport sys, json\nfrom scripts.google_ads_client import add_campaign_negative_keywords\ncampaign_ids = '$GOOGLE_ADS_CAMPAIGN_IDS'.split(',')\nkeywords = json.loads(sys.argv[1])\nfor cid in campaign_ids:\n    result = add_campaign_negative_keywords(cid.strip(), keywords)\n    print(json.dumps(result))\n\" '{{ JSON.stringify($json.google_negatives) }}'"
+      },
+      "id": "add-google-negatives",
+      "name": "Add Google Ads Negatives",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1350, 200]
+    },
+    {
+      "parameters": {
+        "command": "python3 -c \"\nimport sys, json\nfrom scripts.yandex_direct_client import add_negative_keywords\ncampaign_ids = '$YANDEX_DIRECT_CAMPAIGN_IDS'.split(',')\nkeywords = json.loads(sys.argv[1])\nresult = add_negative_keywords([c.strip() for c in campaign_ids], keywords)\nprint(json.dumps(result))\n\" '{{ JSON.stringify($json.yandex_negatives) }}'"
+      },
+      "id": "add-yandex-negatives",
+      "name": "Add Yandex Negatives",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1350, 400]
+    },
+    {
+      "parameters": {
+        "webhookUrl": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "message": "🔑 Weekly Negative Keywords Report — {{ $now.format('YYYY-MM-DD') }}\n• Google: {{ $json.summary.google_classified }} terms evaluated, {{ $json.summary.google_auto_negated }} auto-negated\n• Yandex: {{ $json.summary.yandex_classified }} terms evaluated, {{ $json.summary.yandex_auto_negated }} auto-negated\n• Competitors flagged: {{ $json.summary.competitors_flagged }} (review manually)\n_Claude confidence threshold: {{ $env.NEGATIVE_CONFIDENCE_THRESHOLD }}%_",
+        "options": {}
+      },
+      "id": "slack-report",
+      "name": "Slack Weekly Report",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1550, 300]
+    },
+    {
+      "parameters": {
+        "webhookUrl": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "message": "✅ Weekly SQR analysis: No terms met auto-negate threshold ({{ $env.NEGATIVE_CONFIDENCE_THRESHOLD }}% confidence). Manual review recommended.",
+        "options": {}
+      },
+      "id": "slack-no-negatives",
+      "name": "Slack No Negatives",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1350, 300]
+    }
+  ],
+  "connections": {
+    "Every Monday 7am UTC": {
+      "main": [[
+        {"node": "Pull Google Ads SQR", "type": "main", "index": 0},
+        {"node": "Pull Yandex SQR", "type": "main", "index": 0}
+      ]]
+    },
+    "Pull Google Ads SQR": {"main": [[{"node": "Claude: Classify Google Terms", "type": "main", "index": 0}]]},
+    "Pull Yandex SQR": {"main": [[{"node": "Claude: Classify Yandex Terms", "type": "main", "index": 0}]]},
+    "Claude: Classify Google Terms": {"main": [[{"node": "Merge Classification Results", "type": "main", "index": 0}]]},
+    "Claude: Classify Yandex Terms": {"main": [[{"node": "Merge Classification Results", "type": "main", "index": 0}]]},
+    "Merge Classification Results": {"main": [[{"node": "Any Terms to Negate?", "type": "main", "index": 0}]]},
+    "Any Terms to Negate?": {
+      "main": [
+        [
+          {"node": "Add Google Ads Negatives", "type": "main", "index": 0},
+          {"node": "Add Yandex Negatives", "type": "main", "index": 0}
+        ],
+        [{"node": "Slack No Negatives", "type": "main", "index": 0}]
+      ]
+    },
+    "Add Google Ads Negatives": {"main": [[{"node": "Slack Weekly Report", "type": "main", "index": 0}]]},
+    "Add Yandex Negatives": {"main": [[{"node": "Slack Weekly Report", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["ppc", "negatives", "scheduled"]
+}

@@ -1,0 +1,127 @@
+{
+  "name": "03 - SEO Content Generation",
+  "description": "Triggered by Airtable webhook when brief is ready. Generates full article with Claude.",
+  "nodes": [
+    {
+      "id": "airtable-webhook",
+      "name": "Airtable Webhook (brief_ready)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "seo-brief-ready",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "seo-brief-ready",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "validate-brief",
+      "name": "Validate Brief Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body;\nif (!body || !body.keyword) {\n  throw new Error('Invalid brief data: missing keyword');\n}\nreturn [{\n  json: {\n    keyword: body.keyword,\n    brief_id: body.db_id || body.brief_id,\n    language: body.language || 'ru',\n    title: body.title_suggestion || body.keyword\n  }\n}];"
+      }
+    },
+    {
+      "id": "generate-content",
+      "name": "Generate Article with Claude",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [680, 300],
+      "parameters": {
+        "command": "docker exec seo-factory-scripts python /app/content_generator.py --brief-id {{$json.brief_id}} --lang {{$json.language}}"
+      }
+    },
+    {
+      "id": "parse-article",
+      "name": "Parse Generated Article",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout;\nlet article;\ntry {\n  article = JSON.parse(stdout);\n} catch(e) {\n  throw new Error('Failed to parse article JSON: ' + stdout.slice(0, 200));\n}\nreturn [{json: article}];"
+      }
+    },
+    {
+      "id": "check-word-count",
+      "name": "Check Word Count >= 1800",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 1,
+      "position": [1120, 300],
+      "parameters": {
+        "conditions": {
+          "number": [{"value1": "={{$json.word_count}}", "operation": "largerEqual", "value2": 1800}]
+        }
+      }
+    },
+    {
+      "id": "update-airtable-status",
+      "name": "Update Airtable: pending_review",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [1340, 300],
+      "parameters": {
+        "operation": "update",
+        "table": "Articles",
+        "id": "={{$json.airtable_record_id}}",
+        "fields": {
+          "Status": "pending_review",
+          "Word Count": "={{$json.word_count}}",
+          "Title": "={{$json.title}}"
+        }
+      }
+    },
+    {
+      "id": "trigger-telegram-gate",
+      "name": "Trigger Telegram Review Gate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1560, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.N8N_WEBHOOK_BASE_URL}}/webhook/seo-review-gate",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "article_id": "={{$json.db_id}}",
+          "keyword": "={{$json.keyword}}",
+          "title": "={{$json.title}}",
+          "word_count": "={{$json.word_count}}",
+          "language": "={{$json.language}}"
+        }
+      }
+    },
+    {
+      "id": "short-content-alert",
+      "name": "Alert: Content Too Short",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1340, 500],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_EDITOR_CHAT_ID}}",
+        "text": "⚠️ *Content generation issue*\n\nKeyword: {{$json.keyword}}\nWord count: {{$json.word_count}} (minimum: 1800)\n\nArticle ID: {{$json.db_id}}\n\nPlease regenerate or adjust brief."
+      }
+    }
+  ],
+  "connections": {
+    "Airtable Webhook (brief_ready)": {"main": [[{"node": "Validate Brief Data"}]]},
+    "Validate Brief Data": {"main": [[{"node": "Generate Article with Claude"}]]},
+    "Generate Article with Claude": {"main": [[{"node": "Parse Generated Article"}]]},
+    "Parse Generated Article": {"main": [[{"node": "Check Word Count >= 1800"}]]},
+    "Check Word Count >= 1800": {
+      "main": [
+        [{"node": "Update Airtable: pending_review"}],
+        [{"node": "Alert: Content Too Short"}]
+      ]
+    },
+    "Update Airtable: pending_review": {"main": [[{"node": "Trigger Telegram Review Gate"}]]}
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "tags": ["seo", "content-generation", "phase-3"]
+}

@@ -1,0 +1,61 @@
+{
+  "business": {
+    "name": "Your Company Name",
+    "name_ru": "Название компании",
+    "category": "Marketing Analytics",
+    "category_ru": "Маркетинговая аналитика",
+    "description_en": "B2B marketing analytics platform helping companies measure, optimize and scale their marketing ROI. We serve 200+ clients across Russia and internationally.",
+    "description_ru": "Платформа маркетинговой аналитики для B2B компаний. Помогаем измерять, оптимизировать и масштабировать ROI маркетинга. Работаем с 200+ клиентами в России и за рубежом.",
+    "phone": "+7-495-123-45-67",
+    "email": "info@yourcompany.ru",
+    "website": "https://yourcompany.ru",
+    "address": {
+      "street": "ул. Тверская, д. 1",
+      "city": "Москва",
+      "region": "Москва",
+      "postal_code": "125009",
+      "country": "RU"
+    },
+    "hours": {
+      "monday": "09:00-18:00",
+      "tuesday": "09:00-18:00",
+      "wednesday": "09:00-18:00",
+      "thursday": "09:00-18:00",
+      "friday": "09:00-18:00",
+      "saturday": "closed",
+      "sunday": "closed"
+    }
+  },
+  "semrush_local": {
+    "ai_agent_config": {
+      "tone": "professional",
+      "posting_topics": [
+        "Marketing analytics insights and trends",
+        "ROI measurement best practices",
+        "Case studies: client results",
+        "New product features and updates",
+        "Industry benchmarks and data"
+      ],
+      "posting_frequency": "2_per_week",
+      "target_keywords": [
+        "marketing analytics",
+        "marketing ROI",
+        "B2B marketing analytics",
+        "маркетинговая аналитика",
+        "ROI маркетинга"
+      ],
+      "avoid_topics": [
+        "politics",
+        "competitors by name",
+        "pricing without context"
+      ]
+    }
+  },
+  "claude_review_context": {
+    "company_name": "Your Company Name",
+    "service_type": "marketing analytics platform",
+    "team_member_names": ["Мария", "Александр", "Елена"],
+    "response_signing": "Команда [Company Name]",
+    "response_signing_en": "The [Company Name] Team"
+  }
+}

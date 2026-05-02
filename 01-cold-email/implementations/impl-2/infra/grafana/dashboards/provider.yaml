@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: cold-email
+    orgId: 1
+    folder: "Cold Email Engine"
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards

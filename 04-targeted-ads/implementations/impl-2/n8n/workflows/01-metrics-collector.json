@@ -1,0 +1,131 @@
+{
+  "name": "01 — Metrics Collector (every 6h)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "0 */6 * * *" }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300],
+      "notes": "Runs at 00:00, 06:00, 12:00, 18:00 UTC"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.PYTHON_API_URL }}/metrics/summary?days=1",
+        "options": { "timeout": 30000 }
+      },
+      "id": "fetch-metrics",
+      "name": "Fetch Combined Metrics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300],
+      "notes": "Calls Python FastAPI: GET /metrics/summary?days=1. Returns Google + Meta combined."
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst now = new Date().toISOString();\n\nconst google = data.google || {};\nconst meta = data.meta || {};\nconst combined = data.combined || {};\n\n// Build row for Google Sheets\nconst row = {\n  timestamp: now,\n  date: now.split('T')[0],\n  hour: new Date().getUTCHours(),\n  \n  // Google\n  google_cost_usd: google.total_cost_usd || 0,\n  google_conversions: google.total_conversions || 0,\n  google_conv_value: google.total_conversion_value || 0,\n  google_roas: google.roas || 0,\n  google_cpa: google.cpa_usd || 0,\n  \n  // Meta\n  meta_spend_usd: meta.total_spend_usd || 0,\n  meta_conversions: meta.total_conversions || 0,\n  meta_conv_value: meta.total_conversion_value || 0,\n  meta_roas: meta.roas || 0,\n  meta_cpa: meta.cpa_usd || 0,\n  \n  // Combined\n  total_cost_usd: combined.total_cost_usd || 0,\n  blended_roas: combined.blended_roas || 0,\n  blended_cpa: combined.blended_cpa_usd || 0,\n  \n  // For budget rebalancer comparison\n  google_roas_raw: google.roas || 0,\n  meta_roas_raw: meta.roas || 0,\n};\n\nreturn [{ json: row }];"
+      },
+      "id": "prepare-row",
+      "name": "Prepare Metrics Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "={{ $env.GOOGLE_SHEETS_DOC_ID }}",
+        "sheetName": "metrics_raw",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $json.timestamp }}",
+            "date": "={{ $json.date }}",
+            "hour": "={{ $json.hour }}",
+            "google_cost_usd": "={{ $json.google_cost_usd }}",
+            "google_conversions": "={{ $json.google_conversions }}",
+            "google_roas": "={{ $json.google_roas }}",
+            "google_cpa": "={{ $json.google_cpa }}",
+            "meta_spend_usd": "={{ $json.meta_spend_usd }}",
+            "meta_conversions": "={{ $json.meta_conversions }}",
+            "meta_roas": "={{ $json.meta_roas }}",
+            "meta_cpa": "={{ $json.meta_cpa }}",
+            "total_cost_usd": "={{ $json.total_cost_usd }}",
+            "blended_roas": "={{ $json.blended_roas }}",
+            "blended_cpa": "={{ $json.blended_cpa }}"
+          }
+        }
+      },
+      "id": "save-to-sheets",
+      "name": "Save to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [850, 300],
+      "notes": "Appends metrics to 'metrics_raw' tab in Google Sheets. This feeds the Looker Studio dashboard."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "id": "check-roas-imbalance",
+              "leftValue": "={{ Math.abs($json.google_roas_raw - $json.meta_roas_raw) }}",
+              "rightValue": 1.5,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ]
+        }
+      },
+      "id": "check-imbalance",
+      "name": "ROAS Imbalance > 1.5?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1050, 300],
+      "notes": "If ROAS difference between platforms is significant, trigger budget rebalancer"
+    },
+    {
+      "parameters": {
+        "workflowId": "02-budget-rebalancer",
+        "options": {}
+      },
+      "id": "trigger-rebalancer",
+      "name": "Trigger Budget Rebalancer",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [1250, 200],
+      "notes": "Triggers budget rebalancing workflow when ROAS imbalance detected"
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [[ { "node": "Fetch Combined Metrics", "type": "main", "index": 0 } ]]
+    },
+    "Fetch Combined Metrics": {
+      "main": [[ { "node": "Prepare Metrics Row", "type": "main", "index": 0 } ]]
+    },
+    "Prepare Metrics Row": {
+      "main": [[ { "node": "Save to Google Sheets", "type": "main", "index": 0 } ]]
+    },
+    "Save to Google Sheets": {
+      "main": [[ { "node": "ROAS Imbalance > 1.5?", "type": "main", "index": 0 } ]]
+    },
+    "ROAS Imbalance > 1.5?": {
+      "main": [
+        [ { "node": "Trigger Budget Rebalancer", "type": "main", "index": 0 } ],
+        []
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "description": "Runs every 6h. Fetches Google Ads + Meta combined metrics from Python API. Saves to Google Sheets for Looker Studio. Triggers budget rebalancer if ROAS imbalance > 1.5 between platforms."
+  }
+}

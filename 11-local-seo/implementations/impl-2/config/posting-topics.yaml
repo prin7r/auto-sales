@@ -1,0 +1,37 @@
+# Content Topics for GBP and Yandex Business Posts
+# Topics rotate automatically (least-recently-used first)
+
+english_topics:
+  - "Marketing analytics ROI benchmark insights for B2B companies"
+  - "How to measure marketing attribution accurately"
+  - "Customer acquisition cost optimization strategies"
+  - "Marketing funnel conversion rate benchmarks 2026"
+  - "Data-driven marketing decision frameworks"
+  - "B2B marketing metrics that drive revenue growth"
+  - "Multi-touch attribution: which model fits your business"
+  - "Marketing spend efficiency measurement"
+  - "When to trust your marketing data (and when not to)"
+  - "Lead quality vs. lead volume: the B2B marketer's tradeoff"
+  - "How top-performing B2B companies measure marketing ROI"
+  - "The 5 marketing metrics your CFO actually cares about"
+
+russian_topics:
+  - "Маркетинговая аналитика: бенчмарки ROI для B2B компаний"
+  - "Как измерить атрибуцию маркетинга точно"
+  - "Оптимизация стоимости привлечения клиентов"
+  - "Конверсия воронки продаж: бенчмарки 2026"
+  - "Метрики B2B маркетинга, которые важны для роста"
+  - "Мультиканальная атрибуция: какая модель подходит вашему бизнесу"
+  - "Эффективность маркетинговых расходов: как измерять"
+  - "5 маркетинговых метрик, которые ценит CFO"
+  - "Данные маркетинга: когда им доверять, а когда нет"
+  - "Качество лидов vs. количество: баланс B2B маркетолога"
+  - "ROI маркетинга: как считают лучшие компании"
+  - "Воронка продаж: типичные ошибки измерения"
+
+# Post type rotation (varies content format)
+post_types:
+  - insight     # Data insight or benchmark
+  - tip         # Actionable tip or framework
+  - case_study  # Anonymized example
+  - question    # Engaging question for audience

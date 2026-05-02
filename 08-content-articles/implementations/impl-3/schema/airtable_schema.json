@@ -1,0 +1,46 @@
+{
+  "description": "Airtable base schema for Content Repurposing Engine. Two main tables.",
+  "tables": [
+    {
+      "name": "Repurposing Log",
+      "description": "Master tracking table — one row per source article",
+      "fields": [
+        {"name": "Article Title", "type": "singleLineText"},
+        {"name": "Source URL", "type": "url"},
+        {"name": "Language", "type": "singleSelect", "options": ["ru", "en"]},
+        {"name": "Published Date", "type": "date"},
+        {"name": "Word Count", "type": "number"},
+        {"name": "Extraction Status", "type": "singleSelect", "options": ["pending", "extracted", "failed"]},
+        {"name": "Repurposing Status", "type": "singleSelect", "options": ["pending", "in_progress", "complete", "partial"]},
+        {"name": "LinkedIn Post", "type": "singleSelect", "options": ["pending", "scheduled", "published"]},
+        {"name": "Twitter Thread", "type": "singleSelect", "options": ["pending", "scheduled", "published"]},
+        {"name": "Newsletter", "type": "singleSelect", "options": ["pending", "scheduled", "published"]},
+        {"name": "Medium", "type": "singleSelect", "options": ["pending", "published"]},
+        {"name": "Telegram", "type": "singleSelect", "options": ["pending", "sent"]},
+        {"name": "Habr Queue", "type": "singleSelect", "options": ["pending", "ready", "posted", "skipped"]},
+        {"name": "VC.ru Queue", "type": "singleSelect", "options": ["pending", "ready", "posted", "skipped"]},
+        {"name": "Total Assets Generated", "type": "number"},
+        {"name": "Notes", "type": "multilineText"},
+        {"name": "DB Article ID", "type": "number"},
+        {"name": "Created At", "type": "dateTime"}
+      ]
+    },
+    {
+      "name": "Habr/VC.ru Queue",
+      "description": "Manual posting queue for Habr and VC.ru — human reviews and posts",
+      "fields": [
+        {"name": "Source Article", "type": "linkedRecord", "linkedTable": "Repurposing Log"},
+        {"name": "Platform", "type": "singleSelect", "options": ["habr", "vcru", "sparkru"]},
+        {"name": "Adapted Title", "type": "singleLineText"},
+        {"name": "Adapted Content", "type": "multilineText", "description": "Full article in Habr/VC.ru markup format"},
+        {"name": "Status", "type": "singleSelect", "options": ["ready", "posted", "skipped", "needs_revision"]},
+        {"name": "Posted URL", "type": "url"},
+        {"name": "Posted Date", "type": "date"},
+        {"name": "Views", "type": "number"},
+        {"name": "Reactions", "type": "number"},
+        {"name": "Notes", "type": "multilineText"},
+        {"name": "Ready Since", "type": "dateTime"}
+      ]
+    }
+  ]
+}

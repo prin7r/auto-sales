@@ -1,0 +1,93 @@
+{
+  "name": "WF-2: Weekly Unified Report — Semrush + Yandex.Metrica → Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "weeks", "weekday": 1 }],
+          "triggerAtHour": 8
+        }
+      },
+      "name": "Schedule: Monday 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.semrush.com/",
+        "queryParameters": {
+          "parameters": [
+            { "name": "type", "value": "phrase_this" },
+            { "name": "key", "value": "={{ $env.SEMRUSH_API_KEY }}" },
+            { "name": "phrase", "value": "marketing analytics" },
+            { "name": "export_columns", "value": "Ph,Po,Nq,Cp,Co,Nr" },
+            { "name": "database", "value": "ru" }
+          ]
+        }
+      },
+      "name": "Semrush: Rank Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 200]
+    },
+    {
+      "parameters": {
+        "url": "=https://api-metrika.yandex.net/stat/v1/data?ids={{ $env.YANDEX_METRICA_COUNTER_ID }}&metrics=ym:s:visits,ym:s:users,ym:s:pageDepth&dimensions=ym:s:trafficSource&date1=7daysAgo&date2=today&limit=10",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": { "name": "Authorization", "value": "OAuth {{ $env.YANDEX_METRICA_TOKEN }}" }
+      },
+      "name": "Yandex.Metrica: Traffic Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build unified weekly report\nconst semrushData = $('Semrush: Rank Data').first().json || {};\nconst metricaData = $('Yandex.Metrica: Traffic Data').first().json || {};\n\n// Parse Yandex.Metrica traffic by source\nconst trafficRows = metricaData.data || [];\nlet yandexVisits = 0, directVisits = 0, organicVisits = 0;\n\nfor (const row of trafficRows) {\n  const source = row.dimensions?.[0]?.name || '';\n  const visits = row.metrics?.[0] || 0;\n  if (source.includes('organic') || source === 'yandex') yandexVisits += visits;\n  if (source === 'direct') directVisits += visits;\n  if (source.includes('google')) organicVisits += visits;\n}\n\nconst totalVisits = trafficRows.reduce((sum, r) => sum + (r.metrics?.[0] || 0), 0);\n\nconst weekStr = new Date().toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });\n\nreturn [{\n  week: weekStr,\n  total_visits: totalVisits,\n  yandex_visits: yandexVisits,\n  direct_visits: directVisits,\n  google_organic: organicVisits,\n  local_traffic_share: totalVisits > 0 ? ((yandexVisits / totalVisits) * 100).toFixed(1) : 0,\n  report_generated_at: new Date().toISOString()\n}];"
+      },
+      "name": "Code: Build Report Data",
+      "type": "n8n-nodes-base.code",
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "spreadsheetId": "={{ $env.GOOGLE_SHEETS_REPORT_ID }}",
+        "sheetName": "Weekly Summary",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        }
+      },
+      "name": "Google Sheets: Write Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [860, 300],
+      "credentials": { "googleSheetsOAuth2Api": { "name": "Google Sheets" } }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "📊 *Еженедельный отчёт: Локальное SEO*\n📅 Неделя: {{ $('Code: Build Report Data').first().json.week }}\n\n*Яндекс.Метрика (7 дней):*\n• Всего визитов: {{ $json.total_visits.toLocaleString() }}\n• С Яндекса: {{ $json.yandex_visits.toLocaleString() }} ({{ $json.local_traffic_share }}%)\n• Прямые: {{ $json.direct_visits.toLocaleString() }}\n• Google Organic: {{ $json.google_organic.toLocaleString() }}\n\n📈 Полный отчёт в Google Sheets",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: Send Weekly Digest",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1080, 300],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    }
+  ],
+  "connections": {
+    "Schedule: Monday 08:00": {
+      "main": [
+        [
+          { "node": "Semrush: Rank Data", "type": "main", "index": 0 },
+          { "node": "Yandex.Metrica: Traffic Data", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Semrush: Rank Data": { "main": [[{ "node": "Code: Build Report Data", "type": "main", "index": 0 }]] },
+    "Yandex.Metrica: Traffic Data": { "main": [[{ "node": "Code: Build Report Data", "type": "main", "index": 0 }]] },
+    "Code: Build Report Data": { "main": [[{ "node": "Google Sheets: Write Report", "type": "main", "index": 0 }]] },
+    "Google Sheets: Write Report": { "main": [[{ "node": "Telegram: Send Weekly Digest", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

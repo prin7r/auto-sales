@@ -1,0 +1,108 @@
+{
+  "name": "01 - Content Extraction (WordPress Webhook)",
+  "description": "Triggered when new article is published in WordPress. Extracts intelligence and queues repurposing.",
+  "nodes": [
+    {
+      "id": "wp-webhook",
+      "name": "WordPress Publish Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wp-article-published",
+        "responseMode": "onReceived",
+        "options": {
+          "rawBody": true
+        }
+      }
+    },
+    {
+      "id": "validate-secret",
+      "name": "Validate Webhook Secret",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body;\nconst secret = $input.first().json.headers['x-wordpress-secret'];\nif (secret !== process.env.WORDPRESS_WEBHOOK_SECRET) {\n  throw new Error('Invalid webhook secret');\n}\nconst postUrl = body.post_url || body.url || '';\nconst postTitle = body.post_title || body.title || '';\nconst postId = body.post_id || body.id || 0;\nif (!postUrl) throw new Error('No post URL in webhook payload');\nreturn [{json: {url: postUrl, title: postTitle, post_id: postId}}];"
+      }
+    },
+    {
+      "id": "extract-intelligence",
+      "name": "Extract Article Intelligence",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [680, 300],
+      "parameters": {
+        "command": "docker exec content-repurpose-scripts python /app/content_extractor.py --url '{{$json.url}}' --lang ru"
+      }
+    },
+    {
+      "id": "parse-extraction",
+      "name": "Parse Extraction Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout;\nconst result = JSON.parse(stdout);\nif (result.status !== 'extracted') throw new Error('Extraction failed');\nreturn [{json: result}];"
+      }
+    },
+    {
+      "id": "trigger-format-generation",
+      "name": "Trigger Format Generation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1120, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.N8N_WEBHOOK_BASE_URL}}/webhook/repurpose-generate",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "article_id": "={{$json.article_id}}",
+          "title": "={{$json.title}}",
+          "language": "={{$json.language}}"
+        }
+      }
+    },
+    {
+      "id": "create-airtable-row",
+      "name": "Create Airtable Tracking Row",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [1340, 300],
+      "parameters": {
+        "operation": "create",
+        "table": "Repurposing Log",
+        "fields": {
+          "Article Title": "={{$json.title}}",
+          "Source URL": "={{$json.url}}",
+          "Language": "ru",
+          "Extraction Status": "extracted",
+          "Repurposing Status": "in_progress",
+          "DB Article ID": "={{$json.article_id}}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "WordPress Publish Webhook": {"main": [[{"node": "Validate Webhook Secret"}]]},
+    "Validate Webhook Secret": {"main": [[{"node": "Extract Article Intelligence"}]]},
+    "Extract Article Intelligence": {"main": [[{"node": "Parse Extraction Result"}]]},
+    "Parse Extraction Result": {
+      "main": [[
+        {"node": "Trigger Format Generation"},
+        {"node": "Create Airtable Tracking Row"}
+      ]]
+    }
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["repurposing", "extraction", "phase-1"],
+  "setup_instructions": [
+    "1. In WordPress, install 'WP Webhooks' plugin or use custom functions.php",
+    "2. Configure webhook: POST to {N8N_WEBHOOK_BASE_URL}/webhook/wp-article-published",
+    "3. Add header: X-WordPress-Secret: {WORDPRESS_WEBHOOK_SECRET}",
+    "4. Payload should include: post_url, post_title, post_id",
+    "5. Activate this workflow in n8n"
+  ]
+}

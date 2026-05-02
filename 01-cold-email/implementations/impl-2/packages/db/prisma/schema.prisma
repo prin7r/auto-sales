@@ -1,0 +1,185 @@
+// Cold Email Engine — Prisma Schema
+// PostgreSQL 16
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Market {
+  RU
+  GLOBAL
+}
+
+enum LeadStatus {
+  NEW
+  ENRICHING
+  READY
+  SENDING
+  SENT_1
+  SENT_2
+  SENT_3
+  SENT_4
+  REPLIED
+  BOUNCED
+  UNSUBSCRIBED
+  INVALID
+  FINISHED
+  ERROR
+}
+
+enum ReplyIntent {
+  INTERESTED
+  NOT_INTERESTED
+  QUESTION
+  WRONG_PERSON
+  UNSUBSCRIBE
+  OUT_OF_OFFICE
+  AUTO_REPLY
+}
+
+enum EventType {
+  SENT
+  OPENED
+  CLICKED
+  REPLIED
+  BOUNCED
+  UNSUBSCRIBED
+  ENRICHED
+  GENERATED
+}
+
+model Lead {
+  id              String     @id @default(uuid())
+  email           String     @unique
+  firstName       String?
+  lastName        String?
+  company         String
+  position        String?
+  linkedinUrl     String?
+  website         String?
+  industry        String?
+  market          Market     @default(GLOBAL)
+  status          LeadStatus @default(NEW)
+  stage           Int        @default(0)
+  inn             String?    // Russian INN (ЕГРЮЛ)
+  okved           String?    // Russian OKVED code
+
+  // Enrichment data
+  enrichment      Json?      // Raw enrichment JSON from Apollo/Hunter/Jina/Perplexity
+  researchContext String?    // Compiled research text for AI prompt
+
+  // Generated emails (all 4 steps pre-generated)
+  generatedEmails Json?      // { step1: {subject, body}, step2: ..., step3: ..., step4: ... }
+
+  // Sequence tracking
+  nextSendAt      DateTime?
+  lastSentAt      DateTime?
+  lastMailbox     String?
+
+  // Reply tracking
+  repliedAt       DateTime?
+  replyIntent     ReplyIntent?
+  replyText       String?
+
+  // 152-ФЗ audit fields
+  contactedAt     DateTime?
+  unsubscribedAt  DateTime?
+
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  sends           Send[]
+  events          OutreachEvent[]
+  suppressionEntry SuppressionList?
+
+  @@index([status, nextSendAt])
+  @@index([market, status])
+  @@index([email])
+}
+
+model Send {
+  id          String   @id @default(uuid())
+  leadId      String
+  lead        Lead     @relation(fields: [leadId], references: [id])
+  step        Int      // 1–4
+  mailbox     String   // which mailbox was used
+  subject     String
+  bodyHash    String   // SHA-256 of body for dedup
+  messageId   String?  // SMTP Message-ID header
+  sentAt      DateTime @default(now())
+  bounceCode  String?
+  bounceMsg   String?
+
+  @@index([leadId])
+  @@index([messageId])
+}
+
+model OutreachEvent {
+  id         String    @id @default(uuid())
+  leadId     String?
+  lead       Lead?     @relation(fields: [leadId], references: [id])
+  leadEmail  String
+  market     Market
+  eventType  EventType
+  pipeline   String    @default("custom")
+  campaignId String?
+  metadata   Json?
+  occurredAt DateTime  @default(now())
+
+  @@index([leadEmail])
+  @@index([eventType, occurredAt])
+  @@index([market, eventType])
+}
+
+model SuppressionList {
+  id         String   @id @default(uuid())
+  email      String   @unique
+  reason     String   // 'unsubscribe', 'hard_bounce', 'complaint', 'manual'
+  leadId     String?  @unique
+  lead       Lead?    @relation(fields: [leadId], references: [id])
+  addedAt    DateTime @default(now())
+
+  @@index([email])
+}
+
+model MailboxDailyCount {
+  id       String   @id @default(uuid())
+  mailbox  String
+  date     String   // YYYY-MM-DD
+  count    Int      @default(0)
+
+  @@unique([mailbox, date])
+}
+
+// 152-ФЗ audit log — immutable, append-only
+model AuditLog {
+  id        String   @id @default(uuid())
+  actor     String   // 'system' or user email
+  action    String   // 'CONTACT', 'SEND', 'UNSUBSCRIBE', 'DELETE_DATA'
+  targetEmail String
+  targetInn   String?
+  details   Json?
+  createdAt DateTime @default(now())
+
+  @@index([targetEmail])
+  @@index([createdAt])
+}
+
+model AnalyticsSnapshot {
+  id          String   @id @default(uuid())
+  market      Market
+  date        String   // YYYY-MM-DD
+  totalSent   Int      @default(0)
+  totalReplied Int     @default(0)
+  totalBounced Int     @default(0)
+  replyRate   Float    @default(0)
+  hotLeads    Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@unique([market, date])
+}

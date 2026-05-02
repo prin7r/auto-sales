@@ -1,0 +1,156 @@
+{
+  "name": "04 — Daily Report (09:00 MSK) + AI Insights",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "0 6 * * *" }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Daily 09:00 MSK (06:00 UTC)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.PYTHON_API_URL }}/metrics/summary?days=1",
+        "options": {}
+      },
+      "id": "fetch-yesterday",
+      "name": "Fetch Yesterday Metrics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.PYTHON_API_URL }}/metrics/summary?days=7",
+        "options": {}
+      },
+      "id": "fetch-7day",
+      "name": "Fetch 7-Day Metrics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "const yesterday = $node['Fetch Yesterday Metrics'].json;\nconst sevenDay = $node['Fetch 7-Day Metrics'].json;\n\nconst yGoogle = yesterday.google || {};\nconst yMeta = yesterday.meta || {};\nconst yCombined = yesterday.combined || {};\n\nconst wGoogle = sevenDay.google || {};\nconst wMeta = sevenDay.meta || {};\nconst wCombined = sevenDay.combined || {};\n\nconst today = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });\n\nconst formatRoas = (r) => r > 0 ? r.toFixed(2) + 'x' : 'N/A';\nconst formatUSD = (v) => '$' + (v || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });\n\nconst msg = [\n  `📊 *Ежедневный отчёт — ${today}*`,\n  ``,\n  `━━━━ ВЧЕРА (1 день) ━━━━`,\n  ``,\n  `🔵 *Google Ads*`,\n  `  Расходы: ${formatUSD(yGoogle.total_cost_usd)}`,\n  `  Конверсии: ${(yGoogle.total_conversions || 0).toFixed(1)}`,\n  `  ROAS: ${formatRoas(yGoogle.roas)}`,\n  `  CPA: ${formatUSD(yGoogle.cpa_usd)}`,\n  ``,\n  `🟣 *Meta Ads*`,\n  `  Расходы: ${formatUSD(yMeta.total_spend_usd)}`,\n  `  Конверсии: ${(yMeta.total_conversions || 0).toFixed(1)}`,\n  `  ROAS: ${formatRoas(yMeta.roas)}`,\n  `  CPA: ${formatUSD(yMeta.cpa_usd)}`,\n  ``,\n  `⚡ *Итого вчера:*`,\n  `  Общий расход: ${formatUSD(yCombined.total_cost_usd)}`,\n  `  Blended ROAS: ${formatRoas(yCombined.blended_roas)}`,\n  `  Blended CPA: ${formatUSD(yCombined.blended_cpa_usd)}`,\n  ``,\n  `━━━━ ТРЕНД (7 дней) ━━━━`,\n  ``,\n  `  Google ROAS: ${formatRoas(wGoogle.roas)} | Meta ROAS: ${formatRoas(wMeta.roas)}`,\n  `  Total spend (7d): ${formatUSD(wCombined.total_cost_usd)}`,\n  `  Total conv. value (7d): ${formatUSD(wCombined.total_conversion_value)}`,\n].join('\\n');\n\nreturn [{ json: {\n  telegram_message: msg,\n  yesterday_data: yesterday,\n  sevenday_data: sevenDay,\n  // For AI analysis\n  ai_context: {\n    google_roas_1d: yGoogle.roas,\n    meta_roas_1d: yMeta.roas,\n    google_roas_7d: wGoogle.roas,\n    meta_roas_7d: wMeta.roas,\n    total_spend_7d: wCombined.total_cost_usd,\n    total_conv_7d: wCombined.total_conversions,\n  }\n} }];"
+      },
+      "id": "build-daily-report",
+      "name": "Build Daily Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 400]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.telegram_message }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "send-daily-report",
+      "name": "Send Daily Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [900, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "id": "is-monday",
+              "leftValue": "={{ new Date().getDay() }}",
+              "rightValue": 1,
+              "operator": { "type": "number", "operation": "equals" }
+            }
+          ]
+        }
+      },
+      "id": "is-monday",
+      "name": "Is Monday? (Weekly AI Analysis)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1100, 400],
+      "notes": "Run AI weekly analysis only on Mondays"
+    },
+    {
+      "parameters": {
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/{{ $env.GEMINI_MODEL }}:generateContent?key={{ $env.GOOGLE_AI_API_KEY }}",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"You are a B2B digital marketing analytics expert. Analyze this week's paid advertising performance and provide 3–5 actionable insights in Russian language.\\n\\nData (7-day summary):\\nGoogle Ads ROAS: {{ $json.ai_context.google_roas_7d }}\\nMeta Ads ROAS: {{ $json.ai_context.meta_roas_7d }}\\nTotal spend: ${{ $json.ai_context.total_spend_7d }}\\nTotal conversions: {{ $json.ai_context.total_conv_7d }}\\n\\nCompany: B2B marketing analytics, target: global market, avg deal: $5,000\\n\\nProvide insights on: 1) Which platform to prioritize next week 2) Budget reallocation recommendation 3) Creative/audience optimization suggestions. Be specific and actionable. Format with bullet points.\"\n    }]\n  }]\n}"
+      },
+      "id": "ai-weekly-analysis",
+      "name": "AI Weekly Analysis (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1350, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst text = response.candidates?.[0]?.content?.parts?.[0]?.text || 'AI analysis unavailable';\n\nconst msg = [\n  `🤖 *Еженедельный AI-анализ (Gemini)*`,\n  ``,\n  text.substring(0, 3500),\n].join('\\n');\n\nreturn [{ json: { ai_message: msg } }];"
+      },
+      "id": "parse-ai-insights",
+      "name": "Parse AI Insights",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1550, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.ai_message }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "send-ai-insights",
+      "name": "Send AI Insights",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1750, 300]
+    }
+  ],
+  "connections": {
+    "Daily 09:00 MSK (06:00 UTC)": {
+      "main": [
+        [ { "node": "Fetch Yesterday Metrics", "type": "main", "index": 0 } ],
+        [ { "node": "Fetch 7-Day Metrics", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Fetch Yesterday Metrics": {
+      "main": [[ { "node": "Build Daily Report", "type": "main", "index": 0 } ]]
+    },
+    "Fetch 7-Day Metrics": {
+      "main": [[ { "node": "Build Daily Report", "type": "main", "index": 0 } ]]
+    },
+    "Build Daily Report": {
+      "main": [[ { "node": "Send Daily Report", "type": "main", "index": 0 } ]]
+    },
+    "Send Daily Report": {
+      "main": [[ { "node": "Is Monday? (Weekly AI Analysis)", "type": "main", "index": 0 } ]]
+    },
+    "Is Monday? (Weekly AI Analysis)": {
+      "main": [
+        [ { "node": "AI Weekly Analysis (Gemini)", "type": "main", "index": 0 } ],
+        []
+      ]
+    },
+    "AI Weekly Analysis (Gemini)": {
+      "main": [[ { "node": "Parse AI Insights", "type": "main", "index": 0 } ]]
+    },
+    "Parse AI Insights": {
+      "main": [[ { "node": "Send AI Insights", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "description": "Daily 09:00 MSK report: yesterday + 7-day metrics for Google and Meta. Every Monday: adds Gemini AI weekly analysis with 3-5 actionable recommendations in Russian."
+  }
+}

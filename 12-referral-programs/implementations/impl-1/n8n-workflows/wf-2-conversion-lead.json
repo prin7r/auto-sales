@@ -1,0 +1,109 @@
+{
+  "name": "Referral — WF-2 New Conversion → CRM Lead Creation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "refferq-conversion",
+        "options": {}
+      },
+      "name": "Webhook — Conversion Created",
+      "type": "n8n-nodes-base.webhook",
+      "webhookId": "refferq-conversion",
+      "position": [250, 300],
+      "id": "webhook-conversion"
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $input.first().json;\nconst conversion = event.data;\n\n// Determine CRM routing\nconst isRussian = conversion.affiliate?.country === 'RU' || conversion.customerCountry === 'RU';\n\nreturn [{ json: {\n  conversion_id: conversion.id,\n  affiliate_id: conversion.affiliateId,\n  affiliate_email: conversion.affiliate?.email,\n  affiliate_name: `${conversion.affiliate?.firstName} ${conversion.affiliate?.lastName}`,\n  affiliate_code: conversion.referralCode,\n  customer_email: conversion.customerEmail,\n  customer_company: conversion.customerCompany || '',\n  customer_country: conversion.customerCountry || '',\n  deal_value: conversion.dealValue || 0,\n  deal_currency: conversion.dealCurrency || 'USD',\n  commission_amount: conversion.commissionAmount || 0,\n  is_russian: isRussian,\n  converted_at: conversion.firstTouchAt || new Date().toISOString()\n}}];"
+      },
+      "name": "Parse Conversion",
+      "type": "n8n-nodes-base.code",
+      "position": [450, 300],
+      "id": "parse-conversion"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.is_russian }}", "value2": true }]
+        }
+      },
+      "name": "Russian or Global?",
+      "type": "n8n-nodes-base.if",
+      "position": [650, 300],
+      "id": "routing-check"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "deal",
+        "operation": "create",
+        "additionalFields": {
+          "dealname": "=[Referral] {{ $json.customer_company || $json.customer_email }}",
+          "amount": "={{ $json.deal_value }}",
+          "dealstage": "appointmentscheduled",
+          "properties": {
+            "values": [
+              { "property": "referral_source", "value": "affiliate" },
+              { "property": "affiliate_id", "value": "={{ $json.affiliate_id }}" },
+              { "property": "affiliate_code", "value": "={{ $json.affiliate_code }}" },
+              { "property": "referred_by", "value": "={{ $json.affiliate_name }}" }
+            ]
+          }
+        }
+      },
+      "name": "HubSpot — Create Referral Deal",
+      "type": "n8n-nodes-base.hubspot",
+      "position": [850, 200],
+      "id": "hubspot-deal"
+    },
+    {
+      "parameters": {
+        "url": "=https://{{ $env.AMOCRM_SUBDOMAIN }}.amocrm.ru/api/v4/leads",
+        "method": "POST",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "Authorization", "value": "=Bearer {{ $env.AMOCRM_ACCESS_TOKEN }}" }
+            ]
+          }
+        },
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"_embedded\": {\n    \"leads\": [{\n      \"name\": \"[Реферал] {{ $json.customer_company || $json.customer_email }}\",\n      \"price\": {{ $json.deal_value }},\n      \"custom_fields_values\": [\n        { \"field_name\": \"Источник\", \"values\": [{ \"value\": \"Реферал — {{ $json.affiliate_name }}\" }] },\n        { \"field_name\": \"Реферальный код\", \"values\": [{ \"value\": \"{{ $json.affiliate_code }}\" }] }\n      ]\n    }]\n  }\n}"
+        }
+      },
+      "name": "amoCRM — Create Referral Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [850, 400],
+      "id": "amocrm-lead"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_PARTNER_CHANNEL_ID }}\",\n  \"text\": \"💰 <b>Новый реферальный лид!</b>\\n\\n🤝 Партнёр: {{ $('Parse Conversion').first().json.affiliate_name }}\\n📧 Лид: {{ $('Parse Conversion').first().json.customer_email }}\\n🏢 Компания: {{ $('Parse Conversion').first().json.customer_company }}\\n💵 Сумма сделки: {{ $('Parse Conversion').first().json.deal_value }} {{ $('Parse Conversion').first().json.deal_currency }}\\n🎯 Комиссия партнёра: {{ $('Parse Conversion').first().json.commission_amount }}\",\n  \"parse_mode\": \"HTML\"\n}"
+        }
+      },
+      "name": "Telegram — Team Alert New Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1050, 300],
+      "id": "telegram-team-alert"
+    }
+  ],
+  "connections": {
+    "Webhook — Conversion Created": { "main": [[{ "node": "Parse Conversion", "type": "main", "index": 0 }]] },
+    "Parse Conversion": { "main": [[{ "node": "Russian or Global?", "type": "main", "index": 0 }]] },
+    "Russian or Global?": {
+      "main": [
+        [{ "node": "amoCRM — Create Referral Lead", "type": "main", "index": 0 }],
+        [{ "node": "HubSpot — Create Referral Deal", "type": "main", "index": 0 }]
+      ]
+    },
+    "HubSpot — Create Referral Deal": { "main": [[{ "node": "Telegram — Team Alert New Lead", "type": "main", "index": 0 }]] },
+    "amoCRM — Create Referral Lead": { "main": [[{ "node": "Telegram — Team Alert New Lead", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

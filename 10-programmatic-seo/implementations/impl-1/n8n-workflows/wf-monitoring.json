@@ -1,0 +1,112 @@
+{
+  "name": "pSEO — Weekly Indexing Monitor (Yandex Webmaster + Metrica)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "weeks", "weeksInterval": 1 }]
+        }
+      },
+      "name": "Weekly Monitor Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [250, 300],
+      "id": "weekly-trigger"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.webmaster.yandex.net/v4/user/={{ $env.YANDEX_WEBMASTER_USER_ID }}/hosts/={{ $env.YANDEX_WEBMASTER_HOST_ID }}/indexing/samples",
+        "method": "GET",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "Authorization", "value": "=OAuth {{ $env.YANDEX_OAUTH_TOKEN }}" }
+            ]
+          }
+        }
+      },
+      "name": "Yandex Webmaster — Indexing Rate",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [450, 200],
+      "id": "yandex-webmaster"
+    },
+    {
+      "parameters": {
+        "url": "=https://api-metrika.yandex.net/stat/v1/data?ids={{ $env.YANDEX_METRICA_COUNTER_ID }}&metrics=ym:s:visits,ym:s:users&dimensions=ym:s:lastTrafficSource&date1=7daysAgo&date2=today&sort=-ym:s:visits&limit=10",
+        "method": "GET",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "Authorization", "value": "=OAuth {{ $env.YANDEX_METRICA_TOKEN }}" }
+            ]
+          }
+        }
+      },
+      "name": "Yandex Metrica — Traffic by Source",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [450, 400],
+      "id": "yandex-metrica"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Combine Webmaster + Metrica data into a report\nconst webmasterData = $('Yandex Webmaster — Indexing Rate').first().json;\nconst metricaData = $('Yandex Metrica — Traffic by Source').first().json;\n\n// Calculate indexing metrics\nconst totalPages = webmasterData.total || 0;\nconst indexedPages = webmasterData.samples?.filter(s => s.http_code === 200)?.length || 0;\nconst indexingRate = totalPages > 0 ? Math.round((indexedPages / totalPages) * 100) : 0;\n\n// Organic traffic (Yandex search)\nconst organicData = metricaData.data?.find(d => d.dimensions?.[0]?.name === 'Переходы из поисковых систем');\nconst organicVisits = organicData?.metrics?.[0] || 0;\nconst organicUsers = organicData?.metrics?.[1] || 0;\n\n// Alert if indexing rate drops below 70%\nconst alert = indexingRate < 70;\n\nreturn [{ json: {\n  indexing_rate: indexingRate,\n  total_pages: totalPages,\n  indexed_pages: indexedPages,\n  organic_visits_7d: organicVisits,\n  organic_users_7d: organicUsers,\n  alert: alert,\n  report_date: new Date().toISOString().split('T')[0]\n}}];"
+      },
+      "name": "Aggregate Report",
+      "type": "n8n-nodes-base.code",
+      "position": [650, 300],
+      "id": "aggregate-report"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot={{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_CHAT_ID }}\",\n  \"text\": \"📊 <b>pSEO Недельный отчёт</b> ({{ $json.report_date }})\\n\\n🔍 <b>Индексация Yandex:</b> {{ $json.indexing_rate }}% ({{ $json.indexed_pages }}/{{ $json.total_pages }} стр.)\\n📈 <b>Органический трафик (7д):</b> {{ $json.organic_visits_7d }} визитов, {{ $json.organic_users_7d }} пользователей{{ $json.alert ? '\\n\\n⚠️ ВНИМАНИЕ: Индексация ниже 70%! Проверить Yandex Webmaster.' : '' }}\",\n  \"parse_mode\": \"HTML\"\n}"
+        }
+      },
+      "name": "Telegram Weekly Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [850, 300],
+      "id": "telegram-report"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.alert }}", "value2": true }]
+        }
+      },
+      "name": "Alert Required?",
+      "type": "n8n-nodes-base.if",
+      "position": [1050, 300],
+      "id": "alert-check"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "method": "POST",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"text\": \"🚨 *pSEO ALERT* — Yandex indexing rate dropped to {{ $('Aggregate Report').first().json.indexing_rate }}% (threshold: 70%)\\nDate: {{ $('Aggregate Report').first().json.report_date }}\\nAction: Check Yandex Webmaster for crawl errors\"\n}"
+        }
+      },
+      "name": "Slack — Critical Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1250, 200],
+      "id": "slack-alert"
+    }
+  ],
+  "connections": {
+    "Weekly Monitor Trigger": {
+      "main": [
+        [{ "node": "Yandex Webmaster — Indexing Rate", "type": "main", "index": 0 }],
+        [{ "node": "Yandex Metrica — Traffic by Source", "type": "main", "index": 0 }]
+      ]
+    },
+    "Yandex Webmaster — Indexing Rate": { "main": [[{ "node": "Aggregate Report", "type": "main", "index": 0 }]] },
+    "Yandex Metrica — Traffic by Source": { "main": [[{ "node": "Aggregate Report", "type": "main", "index": 0 }]] },
+    "Aggregate Report": { "main": [[{ "node": "Telegram Weekly Report", "type": "main", "index": 0 }]] },
+    "Telegram Weekly Report": { "main": [[{ "node": "Alert Required?", "type": "main", "index": 0 }]] },
+    "Alert Required?": { "main": [[{ "node": "Slack — Critical Alert", "type": "main", "index": 0 }], []] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

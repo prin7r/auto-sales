@@ -1,0 +1,122 @@
+{
+  "name": "03 - amoCRM → Yandex.Metrica Feedback Loop",
+  "description": "amoCRM webhook: deal stage change → Yandex.Metrica conversion registration. Monthly CPA recalibration.",
+  "nodes": [
+    {
+      "id": "amocrm-webhook",
+      "name": "amoCRM Deal Stage Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "amocrm-deal-stage",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "parse-amocrm-payload",
+      "name": "Parse amoCRM Webhook Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\n// amoCRM sends different formats depending on webhook version\nconst dealId = body.deal_id || body.id || (body.leads && body.leads[0] && body.leads[0].id);\nconst stage = body.status || body.status_name || (body.leads && body.leads[0] && body.leads[0].status_name) || 'unknown';\nconst prevStage = body.previous_status || body.previous_status_name || '';\nif (!dealId) return [{json: {skip: true, reason: 'no_deal_id'}}];\nreturn [{json: {\n  deal_id: dealId,\n  stage: stage,\n  previous_stage: prevStage,\n  raw: JSON.stringify(body).slice(0, 500)\n}}];"
+      }
+    },
+    {
+      "id": "skip-check",
+      "name": "Skip if No Deal ID",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 300],
+      "parameters": {
+        "conditions": {
+          "boolean": [{"value1": "={{!$json.skip}}", "value2": true}]
+        }
+      }
+    },
+    {
+      "id": "register-conversion",
+      "name": "Register Conversion in Metrica",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [900, 200],
+      "parameters": {
+        "command": "docker exec ppc-yandex-scripts python /app/amocrm_sync.py --webhook-payload '{{JSON.stringify($json)}}'"
+      }
+    },
+    {
+      "id": "parse-sync-result",
+      "name": "Parse Sync Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 200],
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '{}';\nconst result = JSON.parse(stdout.trim() || '{}');\nreturn [{json: result}];"
+      }
+    },
+    {
+      "id": "notify-conversion-registered",
+      "name": "Notify Key Conversion",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1340, 200],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_PPC_CHAT_ID}}",
+        "text": "💰 *CRM Conversion Registered*\n\nDeal ID: {{$json.deal_id}}\nStage: {{$json.stage}}\nGoal: {{$json.conversion_goal}}\nValue: {{$json.conversion_value}} ₽\nMetrica: {{$json.metrica_status}}",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    },
+    {
+      "id": "monthly-recalibration-cron",
+      "name": "Monthly CPA Recalibration (1st Monday)",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 600],
+      "parameters": {
+        "triggerTimes": {
+          "item": [{"mode": "custom", "cronExpression": "0 8 1-7 * 1"}]
+        }
+      }
+    },
+    {
+      "id": "recalibrate-cpa",
+      "name": "Calculate Actual CAC from amoCRM",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [460, 600],
+      "parameters": {
+        "command": "docker exec ppc-yandex-scripts python /app/amocrm_sync.py --recalibrate-cpa"
+      }
+    },
+    {
+      "id": "send-cpa-recalibration-report",
+      "name": "Send CPA Recalibration Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [680, 600],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_PPC_CHAT_ID}}",
+        "text": "📊 *Monthly CPA Recalibration*\n\nLast 30 days closed deals: {{$json.stdout | parseJSON | .deals_count}}\nAvg deal value: {{$json.stdout | parseJSON | .avg_deal_value}} ₽\nCurrent CPA target: {{$json.stdout | parseJSON | .current_cpa_target}} ₽\n\n💡 Suggested new CPA target: {{$json.stdout | parseJSON | .suggested_cpa}} ₽\n\nTo apply: update CPA target in Yandex.Direct campaign settings",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    }
+  ],
+  "connections": {
+    "amoCRM Deal Stage Webhook": {"main": [[{"node": "Parse amoCRM Webhook Payload"}]]},
+    "Parse amoCRM Webhook Payload": {"main": [[{"node": "Skip if No Deal ID"}]]},
+    "Skip if No Deal ID": {
+      "main": [
+        [{"node": "Register Conversion in Metrica"}],
+        []
+      ]
+    },
+    "Register Conversion in Metrica": {"main": [[{"node": "Parse Sync Result"}]]},
+    "Parse Sync Result": {"main": [[{"node": "Notify Key Conversion"}]]},
+    "Monthly CPA Recalibration (1st Monday)": {"main": [[{"node": "Calculate Actual CAC from amoCRM"}]]},
+    "Calculate Actual CAC from amoCRM": {"main": [[{"node": "Send CPA Recalibration Report"}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["ppc", "crm", "attribution", "yandex-direct"]
+}

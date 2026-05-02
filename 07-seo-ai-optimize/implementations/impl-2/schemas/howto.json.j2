@@ -1,0 +1,14 @@
+{
+  "@type": "HowTo",
+  "name": "{{ title | e }}",
+  "description": "{{ description | e }}",
+  "step": [
+    {% for step in steps %}
+    {
+      "@type": "HowToStep",
+      "name": "{{ step.name | e }}",
+      "text": "{{ step.text | e }}"
+    }{% if not loop.last %},{% endif %}
+    {% endfor %}
+  ]
+}

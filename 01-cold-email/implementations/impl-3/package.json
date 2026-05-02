@@ -1,0 +1,29 @@
+{
+  "name": "cold-email-hybrid-enterprise",
+  "version": "1.0.0",
+  "description": "Architecture C: Hybrid Enterprise RU+Global cold email platform",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "api": "node --experimental-specifier-resolution=node dist/api/server.js",
+    "workers": "node --experimental-specifier-resolution=node dist/workers/report-worker.js",
+    "dev": "tsx watch src/api/server.ts",
+    "report": "tsx src/workers/report-worker.ts",
+    "setup": "./scripts/setup.sh",
+    "db:migrate": "psql $DATABASE_URL < sql/001-schema.sql && psql $DATABASE_URL < sql/002-supabase-events.sql && psql $DATABASE_URL < sql/003-analytics-views.sql"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.34.0",
+    "hono": "^4.6.0",
+    "node-cron": "^3.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/node-cron": "^3.0.11",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

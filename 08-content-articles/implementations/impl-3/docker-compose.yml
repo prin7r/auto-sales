@@ -1,0 +1,95 @@
+version: "3.8"
+
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: content-repurpose-n8n
+    restart: unless-stopped
+    ports:
+      - "5679:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD:-change_me}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      - WEBHOOK_URL=${N8N_WEBHOOK_BASE_URL}
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=n8n_repurpose
+      - DB_POSTGRESDB_USER=${POSTGRES_USER:-repurpose_user}
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
+      - GENERIC_TIMEZONE=Europe/Moscow
+      - N8N_LOG_LEVEL=info
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - repurpose-net
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: content-repurpose-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=repurpose_engine
+      - POSTGRES_USER=${POSTGRES_USER:-repurpose_user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-change_me_strong_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./schema/init.sql:/docker-entrypoint-initdb.d/01-init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-repurpose_user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - repurpose-net
+
+  scripts:
+    build:
+      context: ./scripts
+      dockerfile: Dockerfile
+    container_name: content-repurpose-scripts
+    restart: unless-stopped
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-6}
+      - BUFFER_ACCESS_TOKEN=${BUFFER_ACCESS_TOKEN}
+      - BUFFER_LINKEDIN_PROFILE_ID=${BUFFER_LINKEDIN_PROFILE_ID}
+      - BUFFER_TWITTER_PROFILE_ID=${BUFFER_TWITTER_PROFILE_ID}
+      - BEEHIIV_API_KEY=${BEEHIIV_API_KEY}
+      - BEEHIIV_PUBLICATION_ID=${BEEHIIV_PUBLICATION_ID}
+      - MEDIUM_INTEGRATION_TOKEN=${MEDIUM_INTEGRATION_TOKEN}
+      - MEDIUM_AUTHOR_ID=${MEDIUM_AUTHOR_ID}
+      - MEDIUM_CANONICAL_BASE_URL=${MEDIUM_CANONICAL_BASE_URL}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHANNEL_ID=${TELEGRAM_CHANNEL_ID}
+      - FIRECRAWL_API_KEY=${FIRECRAWL_API_KEY}
+      - AIRTABLE_API_KEY=${AIRTABLE_API_KEY}
+      - AIRTABLE_BASE_ID=${AIRTABLE_BASE_ID}
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=${POSTGRES_DB:-repurpose_engine}
+      - POSTGRES_USER=${POSTGRES_USER:-repurpose_user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - BRAND_NAME=${BRAND_NAME:-Company}
+      - BRAND_VOICE=${BRAND_VOICE:-professional}
+      - BRAND_LINKEDIN_HANDLE=${BRAND_LINKEDIN_HANDLE}
+      - BRAND_TWITTER_HANDLE=${BRAND_TWITTER_HANDLE}
+      - WORDPRESS_URL=${WORDPRESS_URL}
+    volumes:
+      - ./prompts:/app/prompts
+    depends_on:
+      - postgres
+    networks:
+      - repurpose-net
+
+volumes:
+  n8n_data:
+  postgres_data:
+
+networks:
+  repurpose-net:
+    driver: bridge

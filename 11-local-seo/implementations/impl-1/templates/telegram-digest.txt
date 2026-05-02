@@ -1,0 +1,30 @@
+📊 <b>Local SEO Недельный дайджест</b>
+📅 Период: {period}
+🗓 Дата отчёта: {report_date}
+
+━━━━━━━━━━━━━━━━━━━
+<b>🔍 Яндекс.Метрика (7 дней)</b>
+👥 Визиты: {total_visits}
+🧑 Пользователи: {total_users}
+📉 Отказы: {bounce_rate}%
+🔍 Органика: {organic_visits} ({organic_share_pct}%)
+
+━━━━━━━━━━━━━━━━━━━
+<b>⭐ Отзывы</b>
+📥 Получено: {reviews_received}
+✅ Отвечено авто: {reviews_auto_responded}
+👤 Передано команде: {reviews_routed_human}
+⭐ Средняя оценка: {avg_rating}/5
+
+━━━━━━━━━━━━━━━━━━━
+<b>📝 Публикации</b>
+🌐 Google (OTTO): {gbp_posts_week} поста/ов
+📍 Яндекс.Бизнес: {yandex_posts_week} поста/ов
+
+━━━━━━━━━━━━━━━━━━━
+<b>💬 SMS Запросы отзывов</b>
+📤 Отправлено за неделю: {sms_sent}
+💰 Стоимость: ₽{sms_cost}
+
+━━━━━━━━━━━━━━━━━━━
+🔗 <a href="https://app.searchatlas.com">Search Atlas OTTO</a> | <a href="https://app.rocketdata.io">RocketData</a>

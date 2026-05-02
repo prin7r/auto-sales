@@ -1,0 +1,197 @@
+{
+  "name": "Tier 3 — WordPress Publish Webhook → Repurposing Engine",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "wordpress-published",
+        "options": {}
+      },
+      "id": "wp-webhook",
+      "name": "WordPress Publish Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "notes": "Configure WordPress to POST here on publish via: Settings → Add Action Hook → post_published → n8n webhook URL"
+    },
+    {
+      "parameters": {
+        "jsCode": "// WordPress publish webhook payload\nconst body = $input.first().json.body || $input.first().json;\nconst post = {\n  post_id: body.ID || body.post_id,\n  title: body.post_title || body.title,\n  content: body.post_content || body.content || '',\n  url: body.guid || body.link || body.url || '',\n  language: body.language || 'en',\n  article_id: body.meta?.content_pipeline_id || null\n};\n\nif (!post.title || !post.url) {\n  throw new Error('WordPress webhook missing title or url');\n}\n\nreturn [{ json: post }];"
+      },
+      "id": "parse-wp-payload",
+      "name": "Parse WordPress Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.content.length }}",
+              "rightValue": 500,
+              "operator": {"type": "number", "operation": "gte"}
+            }
+          ]
+        }
+      },
+      "id": "content-length-check",
+      "name": "Content Length Check (>500 chars)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/repurposing_engine.py --title '{{ $json.title }}' --url '{{ $json.url }}' --language {{ $json.language }} {{ $json.article_id ? '--article-id ' + $json.article_id : '' }} --output /tmp/repurposed_{{ $json.post_id }}.json && cat /tmp/repurposed_{{ $json.post_id }}.json"
+      },
+      "id": "repurposing-engine",
+      "name": "Run Repurposing Engine",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [850, 200],
+      "notes": "Extracts intelligence + generates 6 asset formats"
+    },
+    {
+      "parameters": {
+        "jsCode": "const repurposed = JSON.parse($input.first().json.stdout || '{}');\nconst prev = $('Parse WordPress Payload').first().json;\nreturn [{ json: { ...prev, repurposed } }];"
+      },
+      "id": "parse-repurposed",
+      "name": "Parse Repurposed Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1050, 200]
+    },
+    {
+      "parameters": {
+        "resource": "update",
+        "id": "={{ $json.article_id }}",
+        "additionalFields": {
+          "fields": {
+            "Status": "Ready to Post",
+            "Formatted Content": "={{ $json.repurposed.assets.habr_vcru_brief?.habr_intro || '' }}"
+          }
+        }
+      },
+      "id": "airtable-queue",
+      "name": "Add to Airtable Manual Queue",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [1250, 200],
+      "notes": "Creates Habr + VC.ru entries in ManualQueue table"
+    },
+    {
+      "parameters": {
+        "resource": "post",
+        "operation": "create",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "ManualQueue",
+        "fields": {
+          "Platform": "Habr",
+          "Status": "Ready to Post",
+          "Formatted Content": "={{ $json.repurposed.assets.habr_vcru_brief?.habr_intro || '' }}",
+          "Platform Notes": "={{ $json.repurposed.assets.habr_vcru_brief?.recommended_section || 'Блог' }}",
+          "Priority": 7
+        }
+      },
+      "id": "airtable-habr",
+      "name": "Airtable: Habr Queue Entry",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [1450, 150]
+    },
+    {
+      "parameters": {
+        "resource": "post",
+        "operation": "create",
+        "baseId": "={{ $env.AIRTABLE_BASE_ID }}",
+        "tableId": "ManualQueue",
+        "fields": {
+          "Platform": "VC.ru",
+          "Status": "Ready to Post",
+          "Formatted Content": "={{ $json.repurposed.assets.habr_vcru_brief?.vcru_intro || '' }}",
+          "Platform Notes": "Маркетинг — B2B аналитика",
+          "Priority": 7
+        }
+      },
+      "id": "airtable-vcru",
+      "name": "Airtable: VC.ru Queue Entry",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [1450, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "bufferApi",
+        "resource": "update",
+        "operation": "create",
+        "profileId": "={{ $env.BUFFER_PROFILE_LINKEDIN }}",
+        "text": "={{ $json.repurposed.assets.linkedin_post }}",
+        "additionalFields": {
+          "scheduled_at": "={{ new Date(Date.now() + 2*24*60*60*1000).toISOString() }}"
+        }
+      },
+      "id": "buffer-linkedin",
+      "name": "Buffer: Schedule LinkedIn Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1650, 150],
+      "notes": "Schedules LinkedIn post 2 days out"
+    },
+    {
+      "parameters": {
+        "url": "https://api.telegram.org/bot={{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {"name": "chat_id", "value": "={{ $env.TELEGRAM_CHANNEL_ID }}"},
+            {"name": "text", "value": "={{ $json.repurposed.assets.telegram_quote_card || $json.repurposed.assets.telegram_stat_card }}"},
+            {"name": "parse_mode", "value": "Markdown"}
+          ]
+        }
+      },
+      "id": "telegram-post",
+      "name": "Telegram Channel Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1650, 300]
+    },
+    {
+      "parameters": {
+        "webhookUrl": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "message": "🔄 Tier 3 Repurposing complete for: *{{ $json.title }}*\n• LinkedIn post: scheduled\n• Telegram: posted\n• Habr + VC.ru: added to manual queue\n• URL: {{ $json.url }}",
+        "options": {}
+      },
+      "id": "slack-complete",
+      "name": "Slack: Repurposing Complete",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1850, 300]
+    }
+  ],
+  "connections": {
+    "WordPress Publish Webhook": {"main": [[{"node": "Parse WordPress Payload", "type": "main", "index": 0}]]},
+    "Parse WordPress Payload": {"main": [[{"node": "Content Length Check (>500 chars)", "type": "main", "index": 0}]]},
+    "Content Length Check (>500 chars)": {
+      "main": [
+        [{"node": "Run Repurposing Engine", "type": "main", "index": 0}],
+        []
+      ]
+    },
+    "Run Repurposing Engine": {"main": [[{"node": "Parse Repurposed Output", "type": "main", "index": 0}]]},
+    "Parse Repurposed Output": {
+      "main": [[
+        {"node": "Add to Airtable Manual Queue", "type": "main", "index": 0},
+        {"node": "Airtable: Habr Queue Entry", "type": "main", "index": 0},
+        {"node": "Airtable: VC.ru Queue Entry", "type": "main", "index": 0},
+        {"node": "Buffer: Schedule LinkedIn Post", "type": "main", "index": 0},
+        {"node": "Telegram Channel Post", "type": "main", "index": 0}
+      ]]
+    },
+    "Telegram Channel Post": {"main": [[{"node": "Slack: Repurposing Complete", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["tier3", "repurposing", "automated"]
+}

@@ -1,0 +1,12 @@
+google-ads>=30.0.0
+anthropic>=0.40.0
+httpx>=0.27.0
+psycopg2-binary>=2.9.9
+python-dotenv>=1.0.1
+APScheduler>=3.10.4
+tenacity>=8.3.0
+python-dateutil>=2.9.0
+pydantic>=2.7.0
+click>=8.1.7
+rich>=13.7.1
+tapi-yandex-direct>=3.0.0

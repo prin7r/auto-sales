@@ -1,0 +1,66 @@
+version: "3.9"
+
+# =============================================================================
+# Local SEO impl-3: Semrush Local + n8n Yandex Bridge
+# Local development stack — n8n only (Semrush is cloud SaaS)
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # n8n — Yandex Business automation + unified reporting
+  # ---------------------------------------------------------------------------
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: localseo_n8n
+    restart: unless-stopped
+    environment:
+      - N8N_HOST=0.0.0.0
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://localhost:5678
+      - DB_TYPE=sqlite
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:-change-this-to-32-random-characters}
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=168
+      # Pass env vars to n8n for use in workflows
+      - SEMRUSH_API_KEY=${SEMRUSH_API_KEY}
+      - SEMRUSH_LOCATION_ID=${SEMRUSH_LOCATION_ID}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - YANDEX_OAUTH_TOKEN=${YANDEX_OAUTH_TOKEN}
+      - YANDEX_ORG_ID=${YANDEX_ORG_ID}
+      - YANDEX_METRICA_TOKEN=${YANDEX_METRICA_TOKEN}
+      - YANDEX_METRICA_COUNTER_ID=${YANDEX_METRICA_COUNTER_ID}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_ALERT_CHAT_ID=${TELEGRAM_ALERT_CHAT_ID}
+      - GOOGLE_SHEETS_REPORT_ID=${GOOGLE_SHEETS_REPORT_ID}
+      - AUTO_RESPOND_MIN_STARS=${AUTO_RESPOND_MIN_STARS:-4}
+      - BUSINESS_NAME=${BUSINESS_NAME}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n-workflows:/workflows:ro
+    ports:
+      - "5678:5678"
+
+  # ---------------------------------------------------------------------------
+  # Caddy — optional reverse proxy for production TLS
+  # Comment out if running locally only
+  # ---------------------------------------------------------------------------
+  # caddy:
+  #   image: caddy:2-alpine
+  #   container_name: localseo_caddy
+  #   restart: unless-stopped
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./Caddyfile:/etc/caddy/Caddyfile:ro
+  #     - caddy_data:/data
+  #     - caddy_config:/config
+
+volumes:
+  n8n_data:
+    driver: local
+
+networks:
+  default:
+    name: localseo_network

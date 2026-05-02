@@ -1,0 +1,35 @@
+FROM node:22-alpine AS base
+RUN npm install -g pnpm@9
+
+WORKDIR /app
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
+COPY packages/db/package.json ./packages/db/
+COPY packages/queue/package.json ./packages/queue/
+COPY packages/ai-writer/package.json ./packages/ai-writer/
+COPY packages/enrichment/package.json ./packages/enrichment/
+COPY packages/email-sender/package.json ./packages/email-sender/
+COPY packages/lead-ingestion/package.json ./packages/lead-ingestion/
+COPY packages/sequence-engine/package.json ./packages/sequence-engine/
+COPY packages/reply-monitor/package.json ./packages/reply-monitor/
+COPY packages/analytics/package.json ./packages/analytics/
+COPY packages/api/package.json ./packages/api/
+
+FROM base AS deps
+RUN pnpm install --frozen-lockfile
+
+FROM deps AS build
+COPY . .
+RUN pnpm build
+
+FROM node:22-alpine AS runtime
+WORKDIR /app
+RUN npm install -g pnpm@9
+
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/packages ./packages
+COPY --from=build /app/package.json /app/pnpm-workspace.yaml ./
+
+EXPOSE 3001
+ENV NODE_ENV=production
+
+CMD ["node", "packages/api/dist/index.js"]

@@ -1,0 +1,60 @@
+baseURL = "https://your-site.ru/"
+languageCode = "ru-RU"
+defaultContentLanguage = "ru"
+title = "Маркетинговая аналитика — benchmarks и метрики"
+theme = ""
+
+# Hugo multilingual config — Russian primary, English secondary
+[languages]
+  [languages.ru]
+    contentDir = "content"
+    languageName = "Русский"
+    weight = 1
+    baseURL = "https://your-site.ru/"
+    [languages.ru.params]
+      locale = "ru_RU"
+      hrefLang = "ru"
+  [languages.en]
+    contentDir = "content/en"
+    languageName = "English"
+    weight = 2
+    baseURL = "https://your-site.ru/en/"
+    [languages.en.params]
+      locale = "en_US"
+      hrefLang = "en"
+
+[params]
+  siteName = "MarketingAnalytics.ru"
+  description = "Benchmarks и метрики маркетинговой аналитики для B2B компаний"
+  yandexMetricaID = ""  # fill from env in deploy
+  # Yandex-first: no JavaScript tracking embedded at build time
+  indexNowKeyFile = "indexnow-key.txt"
+
+# No JavaScript output by default — critical for Yandex ranking
+[build]
+  writeStats = false
+
+[markup]
+  [markup.goldmark]
+    [markup.goldmark.renderer]
+      unsafe = false
+
+# Sitemap config
+[sitemap]
+  changefreq = "weekly"
+  filename = "sitemap.xml"
+  priority = 0.5
+
+# Taxonomy — industry × city × topic cross-product
+[taxonomies]
+  industry = "industries"
+  city = "cities"
+  topic = "topics"
+
+# Output formats — HTML + sitemap only, no JS bundles
+[outputs]
+  home = ["HTML", "RSS"]
+  page = ["HTML"]
+  section = ["HTML"]
+  taxonomy = ["HTML"]
+  term = ["HTML"]

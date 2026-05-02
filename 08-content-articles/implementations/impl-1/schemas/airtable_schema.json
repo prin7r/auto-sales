@@ -1,0 +1,98 @@
+{
+  "description": "Airtable base structure for Content Pipeline tracking + manual queue",
+  "tables": [
+    {
+      "name": "Articles",
+      "description": "All Tier 1 and Tier 2 articles with status tracking",
+      "fields": [
+        {"name": "Article ID", "type": "formula", "formula": "RECORD_ID()"},
+        {"name": "Title (EN)", "type": "singleLineText"},
+        {"name": "Title (RU)", "type": "singleLineText"},
+        {"name": "Tier", "type": "singleSelect", "options": ["Tier 1 (Pillar)", "Tier 2 (Cluster)"]},
+        {"name": "Status", "type": "singleSelect", "options": [
+          "Idea", "Research", "Writing", "Review", "Approved", "Published", "Archived"
+        ]},
+        {"name": "Topic / Main Keyword", "type": "singleLineText"},
+        {"name": "Target Persona", "type": "singleSelect", "options": [
+          "CMO B2B SaaS", "Head of Marketing", "Marketing Director Fintech"
+        ]},
+        {"name": "Language", "type": "singleSelect", "options": ["EN", "RU", "Both"]},
+        {"name": "WordPress EN URL", "type": "url"},
+        {"name": "WordPress RU URL", "type": "url"},
+        {"name": "Habr URL", "type": "url"},
+        {"name": "VC.ru URL", "type": "url"},
+        {"name": "Medium URL", "type": "url"},
+        {"name": "LinkedIn Article URL", "type": "url"},
+        {"name": "UTM Campaign", "type": "singleLineText"},
+        {"name": "Word Count EN", "type": "number"},
+        {"name": "Word Count RU", "type": "number"},
+        {"name": "Published Date", "type": "date"},
+        {"name": "Assets", "type": "link", "linkedTable": "Assets"},
+        {"name": "Habr/VC.ru Queue", "type": "link", "linkedTable": "ManualQueue"},
+        {"name": "Notes", "type": "multilineText"},
+        {"name": "Pipeline DB ID", "type": "singleLineText", "description": "UUID from PostgreSQL articles table"}
+      ]
+    },
+    {
+      "name": "Assets",
+      "description": "Derived content assets (LinkedIn posts, Twitter threads, newsletter digests, etc.)",
+      "fields": [
+        {"name": "Asset ID", "type": "formula", "formula": "RECORD_ID()"},
+        {"name": "Article", "type": "link", "linkedTable": "Articles"},
+        {"name": "Type", "type": "singleSelect", "options": [
+          "LinkedIn Post", "Twitter/X Thread", "Newsletter Digest",
+          "Telegram Teaser", "Medium Canonical", "Habr Adaptation",
+          "VC.ru Adaptation", "VK Post", "Carousel (Text)"
+        ]},
+        {"name": "Language", "type": "singleSelect", "options": ["EN", "RU"]},
+        {"name": "Status", "type": "singleSelect", "options": [
+          "Generated", "Scheduled", "Published", "Manual Queue", "Skipped"
+        ]},
+        {"name": "Content", "type": "multilineText"},
+        {"name": "Scheduled For", "type": "dateTime"},
+        {"name": "Published At", "type": "dateTime"},
+        {"name": "Platform URL", "type": "url"},
+        {"name": "Buffer Post ID", "type": "singleLineText"},
+        {"name": "Character Count", "type": "formula", "formula": "LEN({Content})"}
+      ]
+    },
+    {
+      "name": "ManualQueue",
+      "description": "Articles ready for human manual posting to Habr, VC.ru, Spark.ru",
+      "fields": [
+        {"name": "Queue ID", "type": "formula", "formula": "RECORD_ID()"},
+        {"name": "Article", "type": "link", "linkedTable": "Articles"},
+        {"name": "Platform", "type": "singleSelect", "options": ["Habr", "VC.ru", "Spark.ru", "LinkedIn (native)"]},
+        {"name": "Status", "type": "singleSelect", "options": [
+          "Ready to Post", "Posted", "Needs Revision", "Skipped"
+        ]},
+        {"name": "Formatted Content", "type": "multilineText", "description": "Ready-to-paste content formatted for the platform"},
+        {"name": "Platform Notes", "type": "multilineText", "description": "Category, tags, section to post in"},
+        {"name": "Priority", "type": "number", "min": 1, "max": 10},
+        {"name": "Posted URL", "type": "url"},
+        {"name": "Posted At", "type": "date"},
+        {"name": "Posted By", "type": "singleLineText"},
+        {"name": "Views After 48h", "type": "number"},
+        {"name": "Reactions", "type": "number"}
+      ]
+    },
+    {
+      "name": "TopicQueue",
+      "description": "Content ideas and article planning",
+      "fields": [
+        {"name": "Topic", "type": "singleLineText"},
+        {"name": "Tier", "type": "singleSelect", "options": ["Tier 1", "Tier 2"]},
+        {"name": "Target Keyword", "type": "singleLineText"},
+        {"name": "Target Persona", "type": "singleSelect", "options": [
+          "CMO B2B SaaS", "Head of Marketing", "Marketing Director Fintech"
+        ]},
+        {"name": "Priority", "type": "rating", "max": 10},
+        {"name": "Source", "type": "singleSelect", "options": ["BuzzSumo", "Keys.so", "Perplexity", "Manual", "Habr Monitoring"]},
+        {"name": "Status", "type": "singleSelect", "options": ["Queued", "In Progress", "Completed", "Dropped"]},
+        {"name": "Notes", "type": "multilineText"},
+        {"name": "Article", "type": "link", "linkedTable": "Articles"},
+        {"name": "Added Date", "type": "date"}
+      ]
+    }
+  ]
+}

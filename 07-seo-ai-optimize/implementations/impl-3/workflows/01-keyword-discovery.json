@@ -1,0 +1,114 @@
+{
+  "name": "01 - SEO Keyword Discovery",
+  "description": "Weekly keyword discovery: DataForSEO → Semrush → Claude clustering → Airtable queue",
+  "nodes": [
+    {
+      "id": "cron-trigger",
+      "name": "Monday 9am Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {
+        "triggerTimes": {
+          "item": [{"mode": "everyWeek", "hour": 9, "minute": 0, "weekday": 1}]
+        }
+      }
+    },
+    {
+      "id": "get-seed-keywords",
+      "name": "Load Seed Keywords",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "operation": "search",
+        "table": "Seed Keywords",
+        "filterByFormula": "AND({Active}=1, {Last Run}=BLANK())"
+      }
+    },
+    {
+      "id": "run-keyword-cluster",
+      "name": "Run Keyword Clustering Script",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [680, 300],
+      "parameters": {
+        "command": "docker exec seo-factory-scripts python /app/keyword_cluster.py --seed \"{{$json.fields.Keyword}}\" --lang {{$json.fields.Language || 'ru'}} --limit 50"
+      }
+    },
+    {
+      "id": "parse-clusters",
+      "name": "Parse Cluster JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.stdout;\nlet clusters;\ntry {\n  clusters = JSON.parse(raw);\n} catch(e) {\n  return [{json: {error: 'JSON parse failed', raw: raw.slice(0, 500)}}];\n}\nreturn clusters.map(c => ({json: c}));"
+      }
+    },
+    {
+      "id": "filter-high-priority",
+      "name": "Filter Priority >= 7",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 1,
+      "position": [1120, 300],
+      "parameters": {
+        "conditions": {
+          "number": [{"value1": "={{$json.priority}}", "operation": "largerEqual", "value2": 7}]
+        }
+      }
+    },
+    {
+      "id": "create-airtable-rows",
+      "name": "Create Airtable Keyword Rows",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [1340, 300],
+      "parameters": {
+        "operation": "create",
+        "table": "Keywords Queue",
+        "fields": {
+          "Keyword": "={{$json.keywords[0]}}",
+          "Language": "ru",
+          "Cluster": "={{$json.cluster_name}}",
+          "Intent": "={{$json.intent}}",
+          "Priority": "={{$json.priority}}",
+          "Status": "queued",
+          "Airtable Notes": "={{JSON.stringify($json.keywords)}}"
+        }
+      }
+    },
+    {
+      "id": "notify-telegram",
+      "name": "Notify Team via Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1560, 300],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_REPORT_CHAT_ID}}",
+        "text": "🔍 *Keyword Discovery Complete*\n\nAdded {{$json.length}} keyword clusters to the queue.\nHigh priority clusters ready for brief generation.\n\nCheck Airtable → Keywords Queue for details."
+      }
+    }
+  ],
+  "connections": {
+    "Monday 9am Trigger": {"main": [[{"node": "Load Seed Keywords"}]]},
+    "Load Seed Keywords": {"main": [[{"node": "Run Keyword Clustering Script"}]]},
+    "Run Keyword Clustering Script": {"main": [[{"node": "Parse Cluster JSON"}]]},
+    "Parse Cluster JSON": {"main": [[{"node": "Filter Priority >= 7"}]]},
+    "Filter Priority >= 7": {"main": [[{"node": "Create Airtable Keyword Rows"}]]},
+    "Create Airtable Keyword Rows": {"main": [[{"node": "Notify Team via Telegram"}]]}
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "errorWorkflow": "error-handler"
+  },
+  "tags": ["seo", "keyword-discovery", "phase-1"],
+  "setup_instructions": [
+    "1. Configure Airtable credential in n8n",
+    "2. Create 'Seed Keywords' table in Airtable with columns: Keyword, Language, Active (checkbox), Last Run (date)",
+    "3. Add seed keywords like: сквозная аналитика, атрибуция маркетинга, ROI маркетинга, utm метки",
+    "4. Configure Telegram credential",
+    "5. Activate workflow"
+  ]
+}

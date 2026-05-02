@@ -1,0 +1,289 @@
+{
+  "_comment": "HubSpot Custom Properties for Affiliate Program. Import via HubSpot API or manually via Settings → Properties.",
+  "_instructions": "1. Go to HubSpot → Settings → Properties. 2. Create each property below for 'Contact' and 'Deal' objects. 3. Use the 'name' field as the internal property name.",
+
+  "contact_properties": [
+    {
+      "name": "firstpromoter_affiliate_id",
+      "label": "FirstPromoter Affiliate ID",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "affiliate_info",
+      "description": "Unique affiliate ID in FirstPromoter platform",
+      "formField": false,
+      "hasUniqueValue": true,
+      "hidden": false
+    },
+    {
+      "name": "referral_link",
+      "label": "Referral Link",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "affiliate_info",
+      "description": "Unique referral link for this affiliate",
+      "formField": false,
+      "hasUniqueValue": false,
+      "hidden": false
+    },
+    {
+      "name": "affiliate_tier",
+      "label": "Affiliate Tier",
+      "type": "enumeration",
+      "fieldType": "select",
+      "groupName": "affiliate_info",
+      "description": "Current affiliate commission tier",
+      "options": [
+        { "label": "Standard (20%)", "value": "standard", "displayOrder": 0 },
+        { "label": "Silver (25%)", "value": "silver", "displayOrder": 1 },
+        { "label": "Gold (30%)", "value": "gold", "displayOrder": 2 }
+      ],
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "affiliate_commission_rate",
+      "label": "Commission Rate (%)",
+      "type": "number",
+      "fieldType": "number",
+      "groupName": "affiliate_info",
+      "description": "Current commission percentage",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "affiliate_country",
+      "label": "Affiliate Country",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "affiliate_info",
+      "description": "Country code (ISO 3166-1 alpha-2)",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "affiliate_joined_at",
+      "label": "Affiliate Since",
+      "type": "datetime",
+      "fieldType": "date",
+      "groupName": "affiliate_info",
+      "description": "Date affiliate joined the program",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "affiliate_ref_code",
+      "label": "Affiliate Ref Code",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "affiliate_info",
+      "description": "Short referral code (e.g. john-smith)",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "affiliate_total_referrals",
+      "label": "Total Referrals",
+      "type": "number",
+      "fieldType": "number",
+      "groupName": "affiliate_info",
+      "description": "Total number of referral conversions",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "affiliate_total_earned",
+      "label": "Total Earned (USD)",
+      "type": "number",
+      "fieldType": "number",
+      "groupName": "affiliate_info",
+      "description": "Cumulative commissions earned in USD",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "referral_source",
+      "label": "Referral Source",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "contactinformation",
+      "description": "How the contact was referred (e.g. affiliate_firstpromoter)",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "referring_affiliate_id",
+      "label": "Referring Affiliate ID",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "contactinformation",
+      "description": "FirstPromoter ID of affiliate who referred this contact",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "referring_affiliate_name",
+      "label": "Referring Affiliate Name",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "contactinformation",
+      "description": "Full name of referring affiliate",
+      "formField": false,
+      "hasUniqueValue": false
+    }
+  ],
+
+  "deal_properties": [
+    {
+      "name": "referral_source",
+      "label": "Referral Source",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "dealinformation",
+      "description": "Source of referral (e.g. affiliate_firstpromoter)",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "affiliate_id",
+      "label": "Affiliate ID",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "dealinformation",
+      "description": "FirstPromoter affiliate ID who generated this deal",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "affiliate_name",
+      "label": "Affiliate Name",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "dealinformation",
+      "description": "Full name of referring affiliate",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "affiliate_ref_code",
+      "label": "Affiliate Ref Code",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "dealinformation",
+      "description": "Short referral code used in the referral link",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "conversion_id",
+      "label": "Conversion ID",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "dealinformation",
+      "description": "FirstPromoter conversion event ID",
+      "formField": false,
+      "hasUniqueValue": true
+    },
+    {
+      "name": "conversion_type",
+      "label": "Conversion Type",
+      "type": "enumeration",
+      "fieldType": "select",
+      "groupName": "dealinformation",
+      "options": [
+        { "label": "Trial Signup", "value": "trial", "displayOrder": 0 },
+        { "label": "Paid Conversion", "value": "paid", "displayOrder": 1 },
+        { "label": "Upgrade", "value": "upgrade", "displayOrder": 2 },
+        { "label": "Renewal", "value": "renewal", "displayOrder": 3 }
+      ],
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "commission_amount",
+      "label": "Commission Amount (USD)",
+      "type": "number",
+      "fieldType": "number",
+      "groupName": "dealinformation",
+      "description": "Commission earned by affiliate for this deal",
+      "formField": false,
+      "hasUniqueValue": false
+    },
+    {
+      "name": "attribution_method",
+      "label": "Attribution Method",
+      "type": "enumeration",
+      "fieldType": "select",
+      "groupName": "dealinformation",
+      "options": [
+        { "label": "Direct Link Click", "value": "link", "displayOrder": 0 },
+        { "label": "Cookie", "value": "cookie", "displayOrder": 1 },
+        { "label": "Email Match", "value": "email", "displayOrder": 2 },
+        { "label": "Coupon Code", "value": "coupon", "displayOrder": 3 },
+        { "label": "Device Fingerprint", "value": "fingerprint", "displayOrder": 4 }
+      ],
+      "formField": false,
+      "hasUniqueValue": false
+    }
+  ],
+
+  "property_group": {
+    "name": "affiliate_info",
+    "label": "Affiliate Program",
+    "displayOrder": 10,
+    "hubspotDefined": false
+  },
+
+  "deal_pipeline": {
+    "label": "Partner Referrals",
+    "displayOrder": 10,
+    "stages": [
+      {
+        "label": "New Referral",
+        "displayOrder": 1,
+        "metadata": {
+          "isClosed": "false",
+          "probability": "0.2"
+        }
+      },
+      {
+        "label": "Qualified",
+        "displayOrder": 2,
+        "metadata": {
+          "isClosed": "false",
+          "probability": "0.5"
+        }
+      },
+      {
+        "label": "Demo Scheduled",
+        "displayOrder": 3,
+        "metadata": {
+          "isClosed": "false",
+          "probability": "0.7"
+        }
+      },
+      {
+        "label": "Closed Won",
+        "displayOrder": 4,
+        "metadata": {
+          "isClosed": "true",
+          "probability": "1.0"
+        }
+      },
+      {
+        "label": "Closed Lost",
+        "displayOrder": 5,
+        "metadata": {
+          "isClosed": "true",
+          "probability": "0.0"
+        }
+      }
+    ]
+  },
+
+  "api_import_commands": {
+    "_comment": "Run these curl commands to import properties via HubSpot API. Replace YOUR_ACCESS_TOKEN.",
+    "create_property_group": "curl -X POST 'https://api.hubapi.com/crm/v3/properties/contacts/groups' -H 'Authorization: Bearer YOUR_ACCESS_TOKEN' -H 'Content-Type: application/json' -d '{\"name\": \"affiliate_info\", \"label\": \"Affiliate Program\", \"displayOrder\": 10}'",
+    "create_contact_property_example": "curl -X POST 'https://api.hubapi.com/crm/v3/properties/contacts' -H 'Authorization: Bearer YOUR_ACCESS_TOKEN' -H 'Content-Type: application/json' -d '{\"name\": \"firstpromoter_affiliate_id\", \"label\": \"FirstPromoter Affiliate ID\", \"type\": \"string\", \"fieldType\": \"text\", \"groupName\": \"affiliate_info\"}'",
+    "create_pipeline": "curl -X POST 'https://api.hubapi.com/crm/v3/pipelines/deals' -H 'Authorization: Bearer YOUR_ACCESS_TOKEN' -H 'Content-Type: application/json' -d '{\"label\": \"Partner Referrals\", \"stages\": [{\"label\": \"New Referral\", \"metadata\": {\"isClosed\": \"false\", \"probability\": \"0.2\"}}]}'"
+  }
+}

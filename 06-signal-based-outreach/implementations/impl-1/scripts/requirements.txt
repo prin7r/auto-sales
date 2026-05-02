@@ -1,0 +1,9 @@
+requests>=2.32.0
+psycopg2-binary>=2.9.9
+python-dotenv>=1.0.1
+google-generativeai>=0.8.3
+# HH.ru API (pure requests, no special library needed)
+# Apify client
+apify-client>=1.8.1
+# Telegram
+httpx>=0.27.0

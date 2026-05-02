@@ -1,0 +1,196 @@
+# Recommended Campaign Structure
+# Meta + Google Dual System — B2B Marketing Analytics
+# Phase 2: Campaign Architecture (Weeks 3–4)
+
+# ================================================================
+# GOOGLE ADS STRUCTURE
+# ================================================================
+google_ads:
+  campaigns:
+
+    # Performance Max — Discovery and Remarketing
+    - name: "[PMax] B2B Marketing Analytics"
+      type: PERFORMANCE_MAX
+      bidding_strategy: MAXIMIZE_CONVERSIONS  # Start here
+      # Migrate to TARGET_CPA after 30+ conversions
+      daily_budget_usd: 50  # Increase after 2 weeks
+
+      asset_groups:
+        - name: "Analytics Decision Makers"
+          audience_signals:
+            - custom_intent:
+                keywords:
+                  - "marketing analytics software"
+                  - "B2B marketing attribution"
+                  - "marketing ROI dashboard"
+                  - "CMO analytics tools"
+            - in_market_audiences:
+                - "Business Services & Consulting"
+                - "Marketing Software"
+          headlines:  # Min 3, max 15
+            - "Marketing Analytics That Drives Revenue"
+            - "Stop Guessing, Start Measuring"
+            - "Know Your Marketing ROI Exactly"
+            - "Attribution That Actually Works"
+            - "B2B Marketing Intelligence Platform"
+          descriptions:  # Min 2, max 4
+            - "Get complete visibility into which campaigns drive pipeline. GA4 + CRM attribution."
+            - "We build analytics systems that connect marketing spend to closed revenue."
+          images:
+            required_formats: ["1.91:1 (1200x628)", "1:1 (1200x1200)", "4:5 (960x1200)"]
+            minimum_count: 3
+
+    # Search — High Intent Keywords
+    - name: "[Search] Brand + Competitor"
+      type: SEARCH
+      bidding_strategy: TARGET_CPA
+      target_cpa_usd: 150  # Adjust based on data
+      daily_budget_usd: 30
+
+      ad_groups:
+        - name: "Marketing Analytics Core"
+          match_type: BROAD  # Start broad, add negatives
+          keywords:
+            - "marketing analytics consultant"
+            - "marketing attribution software"
+            - "B2B marketing analytics"
+            - "marketing ROI tracking"
+            - "marketing data analysis services"
+          negative_keywords:
+            - "free"
+            - "tutorial"
+            - "course"
+            - "DIY"
+            - "job"
+            - "salary"
+
+        - name: "Analytics Tools Competitor"
+          keywords:
+            - "Rockerbox alternative"
+            - "Triple Whale alternative"
+            - "marketing mix modeling"
+            - "MTA attribution"
+
+  # Conversion Actions to Set Up
+  conversion_actions:
+    - name: "Lead Form Submission"
+      type: WEBPAGE
+      value_usd: 50  # Placeholder — update after data
+    - name: "Demo Request"
+      type: WEBPAGE
+      value_usd: 200
+    - name: "Deal Won (Offline)"
+      type: UPLOAD_CLICKS
+      # Uploaded via Python offline_conversions.py
+
+# ================================================================
+# META ADS STRUCTURE
+# ================================================================
+meta_ads:
+  campaigns:
+
+    # Advantage+ Leads — Primary Lead Gen
+    - name: "[Advantage+] B2B Analytics Leads"
+      objective: LEAD_GENERATION
+      buying_type: AUCTION
+      bidding: LOWEST_COST_WITH_BID_CAP
+      bid_cap_usd: 200  # Per lead
+      daily_budget_usd: 50  # Starting budget
+
+      targeting:
+        # Advantage+ handles most targeting automatically
+        # Provide audience signals as hints
+        advantage_plus: true
+        geographic: "United States, United Kingdom, Canada, Australia, Germany"
+        age_range: "25-65"
+
+        # Manual audience signals (not hard targeting — just hints to Advantage+)
+        audience_signals:
+          interests:
+            - "Marketing Analytics"
+            - "Digital Marketing"
+            - "Business Intelligence"
+            - "Data Analytics"
+            - "Marketing Automation"
+          job_titles:
+            - "CMO"
+            - "Marketing Director"
+            - "VP Marketing"
+            - "Head of Growth"
+            - "Marketing Manager"
+          company_size: [11, 50, 51, 200, 201, 500, 501, 1000]
+
+      placements:
+        - Facebook Feed
+        - Instagram Feed
+        - Facebook Stories
+        - Instagram Stories
+        - Facebook Reels
+        - Instagram Reels
+
+      # Minimum creatives required: 15 for Advantage+
+      creative_requirements:
+        minimum_ad_count: 15
+        formats:
+          - "1:1 Square (1080x1080)"
+          - "4:5 Vertical (1080x1350)"
+          - "16:9 Horizontal (1920x1080)"
+          - "9:16 Stories/Reels (1080x1920)"
+
+        # Creative themes (mix for testing)
+        creative_angles:
+          - "Problem-aware: 'Still manually pulling marketing reports?'"
+          - "Data-driven: Show dashboard screenshot with real metrics"
+          - "Social proof: Client result with specific number"
+          - "Education: '3 attribution mistakes B2B companies make'"
+          - "Direct offer: 'Free marketing analytics audit'"
+
+      # Lead Form Configuration
+      lead_form:
+        name: "B2B Analytics Lead Capture"
+        questions:
+          - type: "email"
+            required: true
+          - type: "full_name"
+            required: true
+          - type: "phone_number"
+            required: false
+          - type: "custom"
+            label: "Company size"
+            required: false
+            options: ["1-10", "11-50", "51-200", "201-500", "500+"]
+          - type: "custom"
+            label: "Primary challenge"
+            required: false
+            options:
+              - "Attribution — I don't know which channels drive revenue"
+              - "Reporting — Too much time spent on manual reports"
+              - "ROI — Can't prove marketing value to leadership"
+              - "Optimization — Don't know where to cut/increase budget"
+
+        completion_message: "Thank you! We'll reach out within 24 hours."
+
+    # Custom Audience Retargeting (activate after 1,000 pixel visits)
+    - name: "[Retargeting] Website Visitors"
+      objective: LEAD_GENERATION
+      targeting:
+        custom_audiences:
+          - "Website Visitors — Last 30 days"
+          - "HubSpot Leads — B2B Analytics"  # Synced weekly
+        exclusions:
+          - "Current Customers"
+      daily_budget_usd: 20
+
+# ================================================================
+# SMART BIDDING MIGRATION SCHEDULE
+# ================================================================
+bidding_migration:
+  google:
+    week_1_4: "MAXIMIZE_CONVERSIONS (learning phase)"
+    week_5_plus: "TARGET_CPA after 30+ conversions in 30 days"
+    week_10_plus: "Consider TARGET_ROAS after 50+ conversions"
+
+  meta:
+    week_1_4: "LOWEST_COST (exploration phase)"
+    week_5_plus: "LOWEST_COST_WITH_BID_CAP ($200)"
+    week_10_plus: "COST_CAP after ROAS data is stable"

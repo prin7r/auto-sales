@@ -1,0 +1,459 @@
+{
+  "name": "Cold Email — 3. Reply Monitor & Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger-monitor",
+      "name": "Schedule: Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generate list of mailboxes to check\nconst mailboxes = [\n  // Yandex 360 (Russian market)\n  {\n    user: $env.YANDEX_MAILBOX_1_USER,\n    pass: $env.YANDEX_MAILBOX_1_PASS,\n    host: $env.YANDEX_IMAP_HOST || 'imap.yandex.ru',\n    port: parseInt($env.YANDEX_IMAP_PORT || '993'),\n    market: 'ru'\n  },\n  {\n    user: $env.YANDEX_MAILBOX_2_USER,\n    pass: $env.YANDEX_MAILBOX_2_PASS,\n    host: $env.YANDEX_IMAP_HOST || 'imap.yandex.ru',\n    port: parseInt($env.YANDEX_IMAP_PORT || '993'),\n    market: 'ru'\n  },\n  {\n    user: $env.YANDEX_MAILBOX_3_USER,\n    pass: $env.YANDEX_MAILBOX_3_PASS,\n    host: $env.YANDEX_IMAP_HOST || 'imap.yandex.ru',\n    port: parseInt($env.YANDEX_IMAP_PORT || '993'),\n    market: 'ru'\n  },\n  // Google Workspace (global market)\n  {\n    user: $env.GOOGLE_MAILBOX_1_USER,\n    pass: $env.GOOGLE_MAILBOX_1_PASS,\n    host: $env.GOOGLE_IMAP_HOST || 'imap.gmail.com',\n    port: parseInt($env.GOOGLE_IMAP_PORT || '993'),\n    market: 'global'\n  },\n  {\n    user: $env.GOOGLE_MAILBOX_2_USER,\n    pass: $env.GOOGLE_MAILBOX_2_PASS,\n    host: $env.GOOGLE_IMAP_HOST || 'imap.gmail.com',\n    port: parseInt($env.GOOGLE_IMAP_PORT || '993'),\n    market: 'global'\n  },\n  {\n    user: $env.GOOGLE_MAILBOX_3_USER,\n    pass: $env.GOOGLE_MAILBOX_3_PASS,\n    host: $env.GOOGLE_IMAP_HOST || 'imap.gmail.com',\n    port: parseInt($env.GOOGLE_IMAP_PORT || '993'),\n    market: 'global'\n  },\n].filter(m => m.user && !m.user.includes('yourcompany') && !m.user.includes('yourdomain'));\n\nreturn mailboxes.map(m => ({ json: m }));"
+      },
+      "id": "get-mailbox-list",
+      "name": "Get Mailbox List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "mailbox": "INBOX",
+        "options": {
+          "unseen": true,
+          "returnOnlyFirst": false
+        }
+      },
+      "id": "imap-check-inbox",
+      "name": "IMAP: Check Inbox (Unseen)",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "credentials": {
+        "imap": {
+          "id": "imap-dynamic-creds",
+          "name": "IMAP Dynamic"
+        }
+      },
+      "notes": "In n8n, configure one IMAP credential per mailbox. Use multiple IMAP nodes if needed, or use the dynamic credentials approach with a loop.",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "has-email",
+              "leftValue": "={{ $json.from }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-has-email",
+      "name": "New emails?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract sender email from From header\n// From header can be: \"Name <email@example.com>\" or just \"email@example.com\"\nconst from = $json.from || '';\nconst emailMatch = from.match(/<([^>]+)>/) || from.match(/([\\w.+%-]+@[\\w.-]+\\.[a-zA-Z]{2,})/);\nconst fromEmail = emailMatch ? emailMatch[1].toLowerCase().trim() : from.toLowerCase().trim();\n\nconst subject = $json.subject || '';\nconst bodyText = $json.text || $json.html?.replace(/<[^>]*>/g, ' ') || '';\nconst dateReceived = $json.date || new Date().toISOString();\n\n// Heuristic pre-classification (save Claude API calls)\nconst OOO_PATTERNS = [/out of office/i, /автоответ/i, /i am out/i, /i will be back/i, /automatic reply/i, /vacation/i, /отсутствую/i];\nconst UNSUB_PATTERNS = [/unsubscribe/i, /отпишите/i, /remove me/i, /удалите меня/i, /stop emailing/i, /прекратите писать/i, /don.t contact/i, /не пишите/i];\nconst AUTO_PATTERNS = [/ticket.*created/i, /this is an automated/i, /noreply/i, /no-reply/i, /do not reply/i];\n\nconst fullText = `${subject} ${bodyText}`;\n\nlet heuristicIntent = null;\nif (/no.?reply|noreply|donotreply/.test(fromEmail)) {\n  heuristicIntent = 'auto_reply';\n} else if (UNSUB_PATTERNS.some(p => p.test(fullText))) {\n  heuristicIntent = 'unsubscribe';\n} else if (OOO_PATTERNS.some(p => p.test(fullText))) {\n  heuristicIntent = 'out_of_office';\n} else if (AUTO_PATTERNS.some(p => p.test(fullText))) {\n  heuristicIntent = 'auto_reply';\n}\n\nreturn [{\n  json: {\n    from_email: fromEmail,\n    from_raw: from,\n    subject,\n    body_text: bodyText.slice(0, 1000),\n    body_excerpt: bodyText.slice(0, 300),\n    date_received: dateReceived,\n    heuristic_intent: heuristicIntent,\n    needs_claude_classification: heuristicIntent === null\n  }\n}];"
+      },
+      "id": "extract-reply-data",
+      "name": "Extract Reply Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 200]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, first_name, last_name, company, position, market, stage, last_mailbox\nFROM leads\nWHERE email = '{{ $json.from_email }}'\n  AND status IN ('sending', 'ready')\nLIMIT 1",
+        "options": {}
+      },
+      "id": "lookup-lead-by-email",
+      "name": "Lookup Lead in Supabase",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1340, 200],
+      "credentials": {
+        "postgres": {
+          "id": "supabase-postgres-creds",
+          "name": "Supabase PostgreSQL"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "lead-found",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-lead-found",
+      "name": "Lead Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1560, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "needs-claude",
+              "leftValue": "={{ $node['Extract Reply Data'].json.needs_claude_classification }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "use-claude-or-heuristic",
+      "name": "Use Claude or Heuristic?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1780, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.ANTHROPIC_API_KEY }}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"claude-sonnet-4-6\",\n  \"max_tokens\": 256,\n  \"system\": \"You classify cold email replies for a B2B marketing analytics company.\\n\\nCategories:\\n- interested: They want to talk, schedule a call, or asked a positive follow-up question\\n- not_interested: Clear rejection\\n- question: Substantive question but no commitment\\n- wrong_person: Redirected to someone else\\n- unsubscribe: ANY form of unsubscribe request — ALWAYS choose this if present\\n- out_of_office: Vacation auto-reply\\n- auto_reply: CRM auto-ack, ticket system\\n\\nOutput ONLY valid JSON: { \\\"intent\\\": \\\"...\\\", \\\"confidence\\\": 0.0-1.0, \\\"reason\\\": \\\"one sentence\\\" }\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": {{ JSON.stringify('Original email subject: \"' + ($node[\"Extract Reply Data\"].json.subject || '') + '\"\\n\\nReply to classify:\\n---\\n' + ($node[\"Extract Reply Data\"].json.body_text || '').slice(0, 1200) + '\\n---\\n\\nClassify the intent. Output JSON only.') }}\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "claude-classify-reply",
+      "name": "Claude: Classify Reply Intent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2000, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Claude classification response\nconst content = $json.choices?.[0]?.message?.content || $json.content?.[0]?.text || '{}';\n\nlet intent, confidence, reason;\ntry {\n  const jsonMatch = content.match(/\\{[\\s\\S]*\\}/);\n  const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : content);\n  intent = parsed.intent;\n  confidence = parsed.confidence || 0.7;\n  reason = parsed.reason || 'Classified by Claude';\n} catch {\n  // Fallback\n  const intentMatch = content.match(/\\b(interested|not_interested|question|wrong_person|unsubscribe|out_of_office|auto_reply)\\b/);\n  intent = intentMatch ? intentMatch[1] : 'question';\n  confidence = 0.5;\n  reason = 'Extracted from unstructured response';\n}\n\nreturn [{ json: { intent, confidence, reason, from_claude: true } }];"
+      },
+      "id": "parse-claude-classification",
+      "name": "Parse Claude Classification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2220, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Use heuristic intent directly\nreturn [{ json: {\n  intent: $node['Extract Reply Data'].json.heuristic_intent,\n  confidence: 0.92,\n  reason: 'Heuristic pattern match',\n  from_claude: false\n} }];"
+      },
+      "id": "use-heuristic-intent",
+      "name": "Use Heuristic Intent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2000, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge intent from Claude or heuristic with lead + reply data\nconst lead = $node['Lookup Lead in Supabase'].json;\nconst replyData = $node['Extract Reply Data'].json;\nconst intentData = $json; // from whichever branch\n\n// Determine routing actions based on intent\nconst intent = intentData.intent;\n\nconst ROUTING = {\n  interested: { sendAlert: true, alertPriority: 'HIGH', stopSeq: true, createHubspot: true, delayDays: 0, status: 'replied' },\n  question: { sendAlert: true, alertPriority: 'NORMAL', stopSeq: true, createHubspot: false, delayDays: 0, status: 'replied' },\n  not_interested: { sendAlert: false, alertPriority: 'NONE', stopSeq: true, createHubspot: false, delayDays: 0, status: 'replied' },\n  wrong_person: { sendAlert: true, alertPriority: 'NORMAL', stopSeq: true, createHubspot: false, delayDays: 0, status: 'replied' },\n  unsubscribe: { sendAlert: false, alertPriority: 'NONE', stopSeq: true, createHubspot: false, delayDays: 0, status: 'unsubscribed' },\n  out_of_office: { sendAlert: false, alertPriority: 'NONE', stopSeq: false, createHubspot: false, delayDays: 7, status: 'sending' },\n  auto_reply: { sendAlert: false, alertPriority: 'NONE', stopSeq: false, createHubspot: false, delayDays: 0, status: 'sending' },\n};\n\nconst routing = ROUTING[intent] || ROUTING.question;\n\nreturn [{\n  json: {\n    lead_id: lead.id,\n    lead_first_name: lead.first_name,\n    lead_last_name: lead.last_name,\n    lead_company: lead.company,\n    lead_position: lead.position,\n    lead_market: lead.market,\n    from_email: replyData.from_email,\n    reply_excerpt: replyData.body_excerpt,\n    subject: replyData.subject,\n    intent,\n    confidence: intentData.confidence,\n    reason: intentData.reason,\n    routing,\n    delay_days: routing.delayDays\n  }\n}];"
+      },
+      "id": "merge-intent-routing",
+      "name": "Merge Intent + Routing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2440, 200]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Update lead status\nUPDATE leads\nSET\n  status = '{{ $json.routing.status }}',\n  reply_intent = '{{ $json.intent }}',\n  reply_at = NOW(),\n  reply_excerpt = '{{ $json.reply_excerpt.replace(/'/g, \"''\").slice(0, 500) }}',\n  next_send_at = {{ $json.delay_days > 0 ? `NOW() + INTERVAL '${$json.delay_days} days'` : 'next_send_at' }}\nWHERE id = '{{ $json.lead_id }}';\n\n-- Add to suppression list if unsubscribed\n{{ $json.intent === 'unsubscribed' ? `INSERT INTO suppression_list (email, reason) VALUES ('${$json.from_email}', 'unsubscribed') ON CONFLICT (email) DO NOTHING;` : '' }}",
+        "options": {}
+      },
+      "id": "update-lead-after-reply",
+      "name": "Update Lead Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [2660, 200],
+      "credentials": {
+        "postgres": {
+          "id": "supabase-postgres-creds",
+          "name": "Supabase PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "send-alert",
+              "leftValue": "={{ $json.routing.sendAlert }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "should-send-alert",
+      "name": "Send Telegram Alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2880, 200]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={% if $json.routing.alertPriority === 'HIGH' %}🔥 HOT LEAD REPLY!{% else %}💬 Lead Reply:{% endif %}\n\n*{{ $json.lead_first_name }} {{ $json.lead_last_name }}* — {{ $json.lead_position }}\n🏢 {{ $json.lead_company }} ({{ $json.lead_market === 'ru' ? '🇷🇺 RU' : '🌍 Global' }})\n📧 {{ $json.from_email }}\n\n*Intent:* {{ $json.intent }} ({{ Math.round($json.confidence * 100) }}%)\n*Subject:* {{ $json.subject }}\n\n*Reply excerpt:*\n_{{ $json.reply_excerpt }}_\n\n[View in Supabase]({{ $env.SUPABASE_URL }}/project/default/editor)",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "telegram-alert",
+      "name": "Telegram: Send Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [3100, 100],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-bot-creds",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "create-hubspot",
+              "leftValue": "={{ $json.routing.createHubspot }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "should-create-hubspot",
+      "name": "Create HubSpot Contact?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [3100, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.HUBSPOT_ACCESS_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"properties\": {\n    \"email\": \"{{ $json.from_email }}\",\n    \"firstname\": \"{{ $json.lead_first_name || '' }}\",\n    \"lastname\": \"{{ $json.lead_last_name || '' }}\",\n    \"company\": \"{{ $json.lead_company }}\",\n    \"jobtitle\": \"{{ $json.lead_position || '' }}\",\n    \"hs_lead_status\": \"OPEN\",\n    \"lifecyclestage\": \"lead\",\n    \"cold_email_intent\": \"{{ $json.intent }}\",\n    \"cold_email_reply\": \"{{ $json.reply_excerpt.slice(0, 255) }}\"\n  }\n}",
+        "options": {}
+      },
+      "id": "hubspot-create-contact",
+      "name": "HubSpot: Create Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3320, 300],
+      "continueOnFail": true,
+      "notes": "Uses HubSpot Free tier. Requires access token from HubSpot developer settings."
+    }
+  ],
+  "connections": {
+    "Schedule: Every 15 Minutes": {
+      "main": [
+        [{ "node": "Get Mailbox List", "type": "main", "index": 0 }]
+      ]
+    },
+    "Get Mailbox List": {
+      "main": [
+        [{ "node": "IMAP: Check Inbox (Unseen)", "type": "main", "index": 0 }]
+      ]
+    },
+    "IMAP: Check Inbox (Unseen)": {
+      "main": [
+        [{ "node": "New emails?", "type": "main", "index": 0 }]
+      ]
+    },
+    "New emails?": {
+      "main": [
+        [{ "node": "Extract Reply Data", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Extract Reply Data": {
+      "main": [
+        [{ "node": "Lookup Lead in Supabase", "type": "main", "index": 0 }]
+      ]
+    },
+    "Lookup Lead in Supabase": {
+      "main": [
+        [{ "node": "Lead Found?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Lead Found?": {
+      "main": [
+        [{ "node": "Use Claude or Heuristic?", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Use Claude or Heuristic?": {
+      "main": [
+        [{ "node": "Claude: Classify Reply Intent", "type": "main", "index": 0 }],
+        [{ "node": "Use Heuristic Intent", "type": "main", "index": 0 }]
+      ]
+    },
+    "Claude: Classify Reply Intent": {
+      "main": [
+        [{ "node": "Parse Claude Classification", "type": "main", "index": 0 }]
+      ]
+    },
+    "Parse Claude Classification": {
+      "main": [
+        [{ "node": "Merge Intent + Routing", "type": "main", "index": 0 }]
+      ]
+    },
+    "Use Heuristic Intent": {
+      "main": [
+        [{ "node": "Merge Intent + Routing", "type": "main", "index": 0 }]
+      ]
+    },
+    "Merge Intent + Routing": {
+      "main": [
+        [{ "node": "Update Lead Status", "type": "main", "index": 0 }]
+      ]
+    },
+    "Update Lead Status": {
+      "main": [
+        [
+          { "node": "Send Telegram Alert?", "type": "main", "index": 0 },
+          { "node": "Create HubSpot Contact?", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Send Telegram Alert?": {
+      "main": [
+        [{ "node": "Telegram: Send Alert", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Create HubSpot Contact?": {
+      "main": [
+        [{ "node": "HubSpot: Create Contact", "type": "main", "index": 0 }],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Moscow",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "cold-email-impl-1"
+  },
+  "id": "cold-email-workflow-3-reply-monitor",
+  "tags": [
+    { "createdAt": "2026-04-16T00:00:00.000Z", "updatedAt": "2026-04-16T00:00:00.000Z", "id": "cold-email", "name": "cold-email" }
+  ]
+}

@@ -1,0 +1,244 @@
+{
+  "name": "Technical SEO Sentinel — V8 Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "cron-daily-crawl",
+      "name": "Daily 06:00 UTC — SF Crawl Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "cron-weekly-ctr",
+      "name": "Weekly Monday 07:00 — CTR Loop",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 400]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "cron-weekly-schema",
+      "name": "Weekly Monday 08:00 — Schema Audit",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 600]
+    },
+    {
+      "parameters": {
+        "command": "cd /home/node && python3 /app/scripts/screaming_frog_monitor.py 2>&1"
+      },
+      "id": "run-sf-monitor",
+      "name": "Run SF Monitor",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [240, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse screaming frog monitor output\nconst output = $input.item.json.stdout || '';\nlet data = {};\ntry {\n  // Extract JSON from output (last JSON block)\n  const jsonMatch = output.match(/\\{[\\s\\S]*\\}/);\n  if (jsonMatch) data = JSON.parse(jsonMatch[0]);\n} catch(e) {}\n\nconst p0 = data.p0_alerts || [];\nconst p1 = data.p1_alerts || [];\nconst p2 = data.p2_alerts || [];\n\nreturn [\n  { json: { alerts: data, p0, p1, p2, new_alerts: data.new_alerts || 0 } }\n];"
+      },
+      "id": "parse-sf-output",
+      "name": "Parse SF Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.p0.length }}",
+              "operation": "larger",
+              "value2": 0
+            }
+          ]
+        }
+      },
+      "id": "check-p0",
+      "name": "Has P0 Alerts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 100]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_P0_CHAT_ID }}",
+        "text": "=🚨 *P0 ALERT — SEO Sentinel*\n\n{{ $json.p0.length }} critical crawlability issues detected:\n\n{% for alert in $json.p0 %}• `{{ alert.url }}`\n  Issue: {{ alert.issue_type }} — {{ alert.detail }}\n{% endfor %}\n\n*Action required immediately.*",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "telegram-p0-alert",
+      "name": "Telegram P0 Alert (Urgent)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [900, 60],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.p2.length }}",
+              "operation": "larger",
+              "value2": 0
+            }
+          ]
+        }
+      },
+      "id": "check-p2",
+      "name": "Has P2 Alerts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "command": "cd /home/node && python3 /app/scripts/schema_injector.py --run 2>&1 | tail -20"
+      },
+      "id": "auto-fix-schema",
+      "name": "Auto-fix: Inject Missing Schemas",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "command": "cd /home/node && python3 /app/scripts/meta_rewriter.py 2>&1 | tail -30"
+      },
+      "id": "run-meta-rewriter",
+      "name": "Run Meta Rewriter (CTR Loop)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [240, 400]
+    },
+    {
+      "parameters": {
+        "command": "cd /home/node && python3 /app/scripts/indexnow_submitter.py --from-db --since=24h 2>&1"
+      },
+      "id": "indexnow-submit",
+      "name": "IndexNow Submit Updated URLs",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [460, 400]
+    },
+    {
+      "parameters": {
+        "command": "cd /home/node && python3 /app/scripts/schema_injector.py --audit 2>&1"
+      },
+      "id": "schema-audit",
+      "name": "Weekly Schema Coverage Audit",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [240, 600]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build weekly summary Telegram message\nconst sfData = {}; // would pull from DB in production\nconst schemaOutput = $input.item.json.stdout || '';\n\nconst now = new Date().toISOString().split('T')[0];\nreturn [{ json: {\n  message: `📊 *SEO Sentinel — Weekly Report (${now})*\\n\\n` +\n    `Schema audit:\\n${schemaOutput.slice(0, 300)}\\n\\n` +\n    `CTR loop complete. Check Search Console in 48h for position changes.`\n}}];"
+      },
+      "id": "build-weekly-report",
+      "name": "Build Weekly Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 600]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "telegram-weekly-report",
+      "name": "Telegram Weekly Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [680, 600],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 06:00 UTC — SF Crawl Trigger": {
+      "main": [[{"node": "Run SF Monitor", "type": "main", "index": 0}]]
+    },
+    "Run SF Monitor": {
+      "main": [[{"node": "Parse SF Output", "type": "main", "index": 0}]]
+    },
+    "Parse SF Output": {
+      "main": [[
+        {"node": "Has P0 Alerts?", "type": "main", "index": 0},
+        {"node": "Has P2 Alerts?", "type": "main", "index": 0}
+      ]]
+    },
+    "Has P0 Alerts?": {
+      "main": [
+        [{"node": "Telegram P0 Alert (Urgent)", "type": "main", "index": 0}],
+        []
+      ]
+    },
+    "Has P2 Alerts?": {
+      "main": [
+        [{"node": "Auto-fix: Inject Missing Schemas", "type": "main", "index": 0}],
+        []
+      ]
+    },
+    "Weekly Monday 07:00 — CTR Loop": {
+      "main": [[{"node": "Run Meta Rewriter (CTR Loop)", "type": "main", "index": 0}]]
+    },
+    "Run Meta Rewriter (CTR Loop)": {
+      "main": [[{"node": "IndexNow Submit Updated URLs", "type": "main", "index": 0}]]
+    },
+    "Weekly Monday 08:00 — Schema Audit": {
+      "main": [[{"node": "Weekly Schema Coverage Audit", "type": "main", "index": 0}]]
+    },
+    "Weekly Schema Coverage Audit": {
+      "main": [[{"node": "Build Weekly Report", "type": "main", "index": 0}]]
+    },
+    "Build Weekly Report": {
+      "main": [[{"node": "Telegram Weekly Report", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

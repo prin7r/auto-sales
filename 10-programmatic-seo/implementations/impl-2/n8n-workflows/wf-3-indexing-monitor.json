@@ -1,0 +1,46 @@
+{
+  "name": "WF-3: pSEO Indexing Monitor + Progressive Scaling",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 11 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "cron-weekly",
+      "name": "Monday 11:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/progressive_scaling.py 2>&1"
+      },
+      "id": "run-scaling",
+      "name": "Run Progressive Scaling Check",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [240, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = $input.item.json.stdout || '';\nlet scalingData = {};\ntry {\n  const jsonMatch = output.match(/\\{[\\s\\S]*\\}/);\n  if (jsonMatch) scalingData = JSON.parse(jsonMatch[0]);\n} catch(e) {}\nreturn [{ json: { ...scalingData, raw: output }}];"
+      },
+      "id": "parse-scaling",
+      "name": "Parse Scaling Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 200]
+    }
+  ],
+  "connections": {
+    "Monday 11:00 UTC": {"main": [[{"node": "Run Progressive Scaling Check", "type": "main", "index": 0}]]},
+    "Run Progressive Scaling Check": {"main": [[{"node": "Parse Scaling Output", "type": "main", "index": 0}]]}
+  }
+}

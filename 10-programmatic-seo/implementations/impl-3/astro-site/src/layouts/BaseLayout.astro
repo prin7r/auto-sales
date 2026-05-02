@@ -1,0 +1,116 @@
+---
+export interface Props {
+  title: string;
+  description: string;
+  canonicalUrl?: string;
+  ogImage?: string;
+  schema?: object | object[];
+}
+
+const {
+  title,
+  description,
+  canonicalUrl = Astro.url.href,
+  ogImage,
+  schema,
+} = Astro.props;
+
+const siteUrl = import.meta.env.SITE_URL || 'https://benchmarks.yourdomain.com';
+const siteName = import.meta.env.SITE_NAME || 'Marketing Analytics Benchmarks';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:site_name" content={siteName} />
+    {ogImage && <meta property="og:image" content={ogImage} />}
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!-- Structured Data (JSON-LD) -->
+    {schema && (
+      <script type="application/ld+json" set:html={JSON.stringify(Array.isArray(schema) ? schema : [schema])} />
+    )}
+
+    <!-- Preconnect for performance -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
+  </head>
+  <body class="bg-white text-gray-900 antialiased">
+    <!-- Site Header -->
+    <header class="border-b border-gray-200 bg-white sticky top-0 z-10">
+      <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+        <a href="/" class="text-xl font-bold text-blue-700 hover:text-blue-800">
+          {siteName}
+        </a>
+        <nav class="hidden md:flex gap-6 text-sm text-gray-600">
+          <a href="/saas/" class="hover:text-blue-600">SaaS</a>
+          <a href="/ecommerce/" class="hover:text-blue-600">E-commerce</a>
+          <a href="/fintech/" class="hover:text-blue-600">Fintech</a>
+          <a href="/healthcare/" class="hover:text-blue-600">Healthcare</a>
+          <a href="/manufacturing/" class="hover:text-blue-600">Manufacturing</a>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Page Content -->
+    <main>
+      <slot />
+    </main>
+
+    <!-- Site Footer -->
+    <footer class="border-t border-gray-200 bg-gray-50 mt-16">
+      <div class="max-w-6xl mx-auto px-4 py-8">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div>
+            <h3 class="font-semibold text-gray-900 mb-3">About This Data</h3>
+            <p class="text-sm text-gray-600">
+              Benchmark data sourced from G2, Gartner, Forrester, and industry reports.
+              Updated quarterly. Sample sizes shown per page.
+            </p>
+          </div>
+          <div>
+            <h3 class="font-semibold text-gray-900 mb-3">Top Industries</h3>
+            <ul class="text-sm text-gray-600 space-y-1">
+              <li><a href="/saas/" class="hover:text-blue-600">SaaS / Software</a></li>
+              <li><a href="/ecommerce/" class="hover:text-blue-600">E-commerce</a></li>
+              <li><a href="/fintech/" class="hover:text-blue-600">Fintech</a></li>
+              <li><a href="/healthcare/" class="hover:text-blue-600">Healthcare</a></li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="font-semibold text-gray-900 mb-3">Top Metrics</h3>
+            <ul class="text-sm text-gray-600 space-y-1">
+              <li><a href="/saas/marketing-roi/" class="hover:text-blue-600">Marketing ROI</a></li>
+              <li><a href="/saas/customer-acquisition-cost/" class="hover:text-blue-600">Customer Acquisition Cost</a></li>
+              <li><a href="/saas/ltv-cac-ratio/" class="hover:text-blue-600">LTV:CAC Ratio</a></li>
+              <li><a href="/saas/website-conversion-rate/" class="hover:text-blue-600">Conversion Rate</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="mt-8 pt-6 border-t border-gray-200 text-center text-sm text-gray-500">
+          <p>Marketing Analytics Benchmarks — Data updated {new Date().getFullYear()}</p>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

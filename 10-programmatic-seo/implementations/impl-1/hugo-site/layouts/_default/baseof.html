@@ -1,0 +1,25 @@
+{{ partial "head.html" . }}
+<body>
+  <header>
+    <div class="container">
+      <nav>
+        <a href="{{ .Site.BaseURL }}">{{ .Site.Title }}</a>
+        <a href="{{ .Site.BaseURL }}industry/">По отраслям</a>
+        <a href="{{ .Site.BaseURL }}city/">По городам</a>
+        <a href="{{ .Site.BaseURL }}topic/">По метрикам</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    {{ block "main" . }}{{ end }}
+  </main>
+
+  <footer>
+    <div class="container">
+      <p>© {{ now.Year }} {{ .Site.Title }}. Все права защищены.</p>
+      <p>Данные обновляются еженедельно. Последнее обновление: {{ now.Format "02.01.2006" }}</p>
+    </div>
+  </footer>
+</body>
+</html>

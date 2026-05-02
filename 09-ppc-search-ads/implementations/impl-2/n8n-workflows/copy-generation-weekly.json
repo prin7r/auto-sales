@@ -1,0 +1,61 @@
+{
+  "name": "V6 — Weekly RSA Copy Generation (Monday 10am)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{"field": "cronExpression", "expression": "0 10 * * 1"}]
+        }
+      },
+      "id": "cron-monday-10am",
+      "name": "Monday 10am Moscow",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/scheduler.py --run-now weekly_copy_generation"
+      },
+      "id": "run-copy-gen",
+      "name": "Run Weekly Copy Generation",
+      "type": "n8n-nodes-base.executeCommand",
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '{}';\nconst exitCode = $input.first().json.exitCode || 0;\ntry {\n  return [{ json: { ...JSON.parse(stdout), exitCode }}];\n} catch(e) {\n  return [{ json: { error: stdout.slice(0,300), exitCode }}];\n}"
+      },
+      "id": "parse-copy-result",
+      "name": "Parse Result",
+      "type": "n8n-nodes-base.code",
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "requestMethod": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=✅ *Weekly RSA Copy Generated*\n\n*Google Ads variants:* {{ $json.google?.variants_generated || 0 }}\n*Yandex.Direct variants:* {{ $json.yandex?.variants_generated || 0 }}\n\nCopy saved to PostgreSQL (status: pending_review)\nReview and upload: `python3 scripts/rsa_uploader.py --platform google --final-url https://yourdomain.com --google-ad-group-id YOUR_GROUP_ID`"
+            },
+            {"name": "channel", "value": "={{ $env.SLACK_CHANNEL_COPY }}"}
+          ]
+        }
+      },
+      "id": "slack-copy-summary",
+      "name": "Slack Copy Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [900, 300]
+    }
+  ],
+  "connections": {
+    "Monday 10am Moscow": {"main": [[{"node": "Run Weekly Copy Generation", "type": "main", "index": 0}]]},
+    "Run Weekly Copy Generation": {"main": [[{"node": "Parse Result", "type": "main", "index": 0}]]},
+    "Parse Result": {"main": [[{"node": "Slack Copy Summary", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1", "timeout": 600}
+}

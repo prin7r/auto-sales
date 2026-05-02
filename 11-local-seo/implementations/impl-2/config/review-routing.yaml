@@ -1,0 +1,40 @@
+# Review Routing Rules
+# Determines auto-response vs. human escalation
+
+routing:
+  auto_respond_min_stars: 4    # 4★ and 5★ → auto-respond
+  human_alert_max_stars: 3     # 1★, 2★, 3★ → Telegram alert
+
+  # Response delay (makes auto-responses look more human)
+  response_delay_hours: 2
+
+  # Platforms
+  google:
+    enabled: true
+    auto_respond: true
+
+  yandex:
+    enabled: true
+    auto_respond: true
+
+# Keywords in low-star reviews that require urgent escalation
+urgent_keywords:
+  - "lawsuit"
+  - "legal"
+  - "fraud"
+  - "scam"
+  - "суд"
+  - "мошенничество"
+  - "обман"
+
+# Response quality rules
+response_rules:
+  min_length_chars: 50
+  max_length_chars: 500
+  must_mention_business_name: true
+  forbidden_phrases:
+    - "We strive for excellence"
+    - "Customer satisfaction is our priority"
+    - "We apologize for any inconvenience"
+    - "Мы приносим извинения"
+    - "Мы стремимся к совершенству"

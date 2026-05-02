@@ -1,0 +1,57 @@
+{
+  "title": "Zap 2: Expandi Reply → Telegram Notification",
+  "description": "Fires when a LinkedIn prospect replies via Expandi. Sends formatted alert to Telegram with prospect context.",
+  "trigger": {
+    "app": "Webhooks by Zapier",
+    "action": "Catch Hook",
+    "note": "Set this webhook URL in Expandi: Settings → Integrations → Webhooks → Reply Received"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "app": "Filter by Zapier",
+      "action": "Only continue if",
+      "conditions": [
+        {
+          "field": "reply_text",
+          "operator": "does not contain",
+          "value": "auto-reply",
+          "note": "Skip out-of-office auto-replies"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "app": "Formatter by Zapier",
+      "action": "Text → Truncate",
+      "input": "{{reply_text}}",
+      "max_length": 300,
+      "output_name": "reply_preview"
+    },
+    {
+      "step": 3,
+      "app": "Telegram",
+      "action": "Send Message",
+      "chat_id": "{{TELEGRAM_CHAT_ID}}",
+      "message": "💬 LinkedIn Reply\n\nFrom: {{prospect_name}} ({{prospect_title}} at {{company_name}})\nCampaign: {{campaign_name}}\nStep: {{step_number}}\n\nMessage:\n\"{{reply_preview}}\"\n\nLinkedIn: {{prospect_linkedin_url}}\n\nReply directly in LinkedIn or Expandi inbox.",
+      "parse_mode": "HTML"
+    },
+    {
+      "step": 4,
+      "app": "HubSpot",
+      "action": "Create/Update Contact",
+      "fields": {
+        "email": "{{prospect_email}}",
+        "firstname": "{{prospect_first_name}}",
+        "lastname": "{{prospect_last_name}}",
+        "company": "{{company_name}}",
+        "jobtitle": "{{prospect_title}}",
+        "linkedin_url": "{{prospect_linkedin_url}}",
+        "outreach_status": "replied",
+        "outreach_source": "expandi_{{campaign_slug}}",
+        "linkedin_reply_text": "{{reply_preview}}"
+      },
+      "note": "Syncs replied contacts to HubSpot CRM"
+    }
+  ]
+}

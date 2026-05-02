@@ -1,0 +1,92 @@
+{
+  "description": "HubSpot CRM schema for LinkedIn outreach pipeline",
+  "contact_properties": [
+    {
+      "name": "linkedin_url",
+      "label": "LinkedIn URL",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "linkedin_outreach"
+    },
+    {
+      "name": "outreach_source",
+      "label": "Outreach Source",
+      "type": "enumeration",
+      "fieldType": "select",
+      "groupName": "linkedin_outreach",
+      "options": [
+        { "value": "expandi_cold_icp", "label": "Expandi - Cold ICP" },
+        { "value": "expandi_job_change", "label": "Expandi - Job Change Signal" },
+        { "value": "expandi_post_engagement", "label": "Expandi - Post Engagement" },
+        { "value": "cold_email", "label": "Cold Email" },
+        { "value": "inbound", "label": "Inbound" }
+      ]
+    },
+    {
+      "name": "outreach_status",
+      "label": "LinkedIn Outreach Status",
+      "type": "enumeration",
+      "fieldType": "select",
+      "groupName": "linkedin_outreach",
+      "options": [
+        { "value": "new", "label": "New" },
+        { "value": "invite_sent", "label": "Invite Sent" },
+        { "value": "connected", "label": "Connected" },
+        { "value": "messaged", "label": "Messaged" },
+        { "value": "replied", "label": "Replied" },
+        { "value": "interested", "label": "Interested" },
+        { "value": "not_interested", "label": "Not Interested" },
+        { "value": "booked", "label": "Call Booked" }
+      ]
+    },
+    {
+      "name": "linkedin_connection_date",
+      "label": "LinkedIn Connection Date",
+      "type": "datetime",
+      "fieldType": "date",
+      "groupName": "linkedin_outreach"
+    },
+    {
+      "name": "linkedin_reply_text",
+      "label": "LinkedIn Reply Text",
+      "type": "string",
+      "fieldType": "textarea",
+      "groupName": "linkedin_outreach"
+    },
+    {
+      "name": "signal_type",
+      "label": "Signal Type",
+      "type": "string",
+      "fieldType": "text",
+      "groupName": "linkedin_outreach"
+    },
+    {
+      "name": "clay_enriched",
+      "label": "Clay Enriched",
+      "type": "bool",
+      "fieldType": "booleancheckbox",
+      "groupName": "linkedin_outreach"
+    },
+    {
+      "name": "clay_insight",
+      "label": "Clay Insight",
+      "type": "string",
+      "fieldType": "textarea",
+      "groupName": "linkedin_outreach"
+    }
+  ],
+  "pipeline": {
+    "name": "LinkedIn Outreach Pipeline",
+    "stages": [
+      { "label": "New Lead", "probability": 0.05 },
+      { "label": "Invite Sent", "probability": 0.10 },
+      { "label": "Connected", "probability": 0.20 },
+      { "label": "Messaged", "probability": 0.25 },
+      { "label": "Replied - Interested", "probability": 0.50 },
+      { "label": "Call Booked", "probability": 0.70 },
+      { "label": "Proposal Sent", "probability": 0.85 },
+      { "label": "Closed Won", "probability": 1.0 },
+      { "label": "Closed Lost", "probability": 0.0 }
+    ]
+  }
+}

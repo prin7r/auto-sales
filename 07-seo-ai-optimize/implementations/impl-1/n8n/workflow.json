@@ -1,0 +1,692 @@
+{
+  "name": "Dual-Market SEO Stack — Yandex + Google Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "node-monday-cron",
+      "name": "Monday 08:00 — Keyword Discovery",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 200]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": 3,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "node-wednesday-cron",
+      "name": "Wednesday 08:00 — Content Generation",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 500]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": 5,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "node-friday-cron",
+      "name": "Friday 09:00 — Weekly Rank Report",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 800]
+    },
+    {
+      "parameters": {
+        "authentication": "basicAuth",
+        "url": "https://api.dataforseo.com/v3/dataforseo_labs/google/keyword_ideas/live",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "[\n  {\n    \"keywords\": [\"marketing analytics platform\", \"marketing attribution software\", \"B2B marketing analytics\"],\n    \"location_code\": 2840,\n    \"language_code\": \"en\",\n    \"limit\": 50,\n    \"filters\": [\n      [\"keyword_info.search_volume\", \">\", 100],\n      \"and\",\n      [\"keyword_data.keyword_info.competition\", \"<\", 0.7]\n    ]\n  }\n]",
+        "options": {}
+      },
+      "id": "node-dataforseo-keywords",
+      "name": "DataForSEO: EN Keywords",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [420, 160],
+      "credentials": {
+        "httpBasicAuth": {
+          "name": "DataForSEO Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.keys.so/api/v1/keywords/ideas?keyword=платформа+маркетинговой+аналитики&key={{ $env.KEYSSO_API_KEY }}&limit=50&min_freq=100",
+        "options": {}
+      },
+      "id": "node-keysso-keywords",
+      "name": "Keys.so: RU Keywords",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [420, 240]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge EN + RU keywords into unified queue\nconst enItems = $('DataForSEO: EN Keywords').first().json?.tasks?.[0]?.result?.[0]?.items || [];\nconst ruItems = $('Keys.so: RU Keywords').first().json?.data || [];\n\nconst pairs = [];\nconst enLimit = Math.min(enItems.length, 20);\nconst ruLimit = Math.min(ruItems.length, 20);\n\nfor (let i = 0; i < Math.max(enLimit, ruLimit); i++) {\n  const en = enItems[i] || {};\n  const ru = ruItems[i] || {};\n  const enVol = en?.keyword_info?.search_volume || 0;\n  const ruVol = ru?.frequency || 0;\n  const difficulty = en?.keyword_properties?.keyword_difficulty || 50;\n  \n  pairs.push({\n    en_keyword: en?.keyword || '',\n    ru_keyword: ru?.keyword || ru?.phrase || '',\n    en_volume: enVol,\n    ru_volume: ruVol,\n    en_difficulty: difficulty,\n    intent: enVol > 1000 ? 'commercial' : 'informational',\n    priority: (enVol + ruVol > 2000 && difficulty < 40) ? 1 : (enVol + ruVol > 500 ? 2 : 3)\n  });\n}\n\nreturn pairs.filter(p => p.en_keyword || p.ru_keyword).map(p => ({ json: p }));"
+      },
+      "id": "node-merge-keywords",
+      "name": "Merge & Pair Keywords",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [620, 200]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "=INSERT INTO keyword_queue (en_keyword, ru_keyword, intent, priority, en_volume, ru_volume, en_difficulty, status)\nVALUES ('{{ $json.en_keyword }}', '{{ $json.ru_keyword }}', '{{ $json.intent }}', {{ $json.priority }}, {{ $json.en_volume }}, {{ $json.ru_volume }}, {{ $json.en_difficulty }}, 'queued')\nON CONFLICT (en_keyword) DO UPDATE SET ru_volume = EXCLUDED.ru_volume, en_volume = EXCLUDED.en_volume, updated_at = NOW()\nRETURNING id, en_keyword, ru_keyword;",
+        "options": {}
+      },
+      "id": "node-store-keywords",
+      "name": "Store Keywords in DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [820, 200],
+      "credentials": {
+        "postgres": {
+          "name": "SEO Tracker Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=🔑 <b>Weekly Keyword Discovery Complete</b>\n\nNew keywords added to queue.\nContent generation scheduled for Wednesday.",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "node-tg-keywords-done",
+      "name": "Telegram: Keywords Discovered",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [1020, 200],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT kq.id as keyword_id, kq.en_keyword, kq.ru_keyword,\n       kq.intent, kq.en_volume, kq.ru_volume, kq.priority\nFROM keyword_queue kq\nWHERE kq.status = 'queued'\n  AND NOT EXISTS (\n    SELECT 1 FROM content_briefs cb WHERE cb.keyword_id = kq.id\n  )\nORDER BY kq.priority ASC, kq.en_volume + kq.ru_volume DESC\nLIMIT 4;",
+        "options": {}
+      },
+      "id": "node-get-queued-keywords",
+      "name": "Get Queued Keywords",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [420, 500],
+      "credentials": {
+        "postgres": {
+          "name": "SEO Tracker Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "node-split-keywords",
+      "name": "Split by Keyword",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [620, 500]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.dataforseo.com/v3/serp/google/organic/live/regular",
+        "authentication": "basicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=[{\"keyword\": \"{{ $json.en_keyword }}\", \"location_code\": 2840, \"language_code\": \"en\", \"depth\": 5}]",
+        "options": {}
+      },
+      "id": "node-serp-en",
+      "name": "SERP Analysis (EN)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [820, 460],
+      "credentials": {
+        "httpBasicAuth": {
+          "name": "DataForSEO Credentials"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"role\": \"user\",\n    \"parts\": [{\"text\": \"Create a detailed SEO content brief for keyword: '{{ $('Split by Keyword').item.json.en_keyword }}'\\nIntent: {{ $('Split by Keyword').item.json.intent }}\\n\\nReturn JSON only:\\n{\\\"h1_suggestion\\\": \\\"...\\\",\\n \\\"intent_summary\\\": \\\"...\\\",\\n \\\"h2_outline\\\": [\\\"H2 1\\\", \\\"H2 2\\\", ...],\\n \\\"semantic_terms\\\": [\\\"term1\\\", \\\"term2\\\", ...],\\n \\\"word_count_target\\\": 2200,\\n \\\"schema_type\\\": \\\"Article\\\",\\n \\\"geo_hints\\\": [\\\"GEO tip 1\\\", ...]}\\n\"}]\n  }],\n  \"generationConfig\": {\"responseMimeType\": \"application/json\"}\n}"
+      },
+      "id": "node-generate-brief",
+      "name": "Generate Content Brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1020, 460]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse brief and store EN + RU versions\nconst keyword = $('Split by Keyword').first().json;\nconst briefResp = $input.first().json;\n\nlet brief;\ntry {\n  const text = briefResp.candidates[0].content.parts[0].text;\n  brief = JSON.parse(text);\n} catch (e) {\n  throw new Error('Brief parse error: ' + e.message);\n}\n\nreturn [\n  // EN brief\n  {\n    json: {\n      keyword_id: keyword.keyword_id,\n      language: 'en',\n      target_keyword: keyword.en_keyword,\n      h1_suggestion: brief.h1_suggestion || '',\n      intent_summary: brief.intent_summary || keyword.intent || '',\n      h2_outline: JSON.stringify(brief.h2_outline || []),\n      semantic_terms: JSON.stringify(brief.semantic_terms || []),\n      word_count_target: brief.word_count_target || 2000,\n      schema_type: brief.schema_type || 'Article',\n      geo_hints: JSON.stringify(brief.geo_hints || [])\n    }\n  },\n  // RU brief (adapted intent, Russian keyword)\n  {\n    json: {\n      keyword_id: keyword.keyword_id,\n      language: 'ru',\n      target_keyword: keyword.ru_keyword || keyword.en_keyword,\n      h1_suggestion: brief.h1_suggestion || '',\n      intent_summary: brief.intent_summary || keyword.intent || '',\n      h2_outline: JSON.stringify(brief.h2_outline || []),\n      semantic_terms: JSON.stringify(brief.semantic_terms || []),\n      word_count_target: 1600,\n      schema_type: 'Article',\n      geo_hints: JSON.stringify([])\n    }\n  }\n];"
+      },
+      "id": "node-parse-brief",
+      "name": "Parse Brief → EN + RU",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1220, 460]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": {"value": "content_briefs", "mode": "list"},
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "keyword_id": "={{ $json.keyword_id }}",
+            "language": "={{ $json.language }}",
+            "target_keyword": "={{ $json.target_keyword }}",
+            "h1_suggestion": "={{ $json.h1_suggestion }}",
+            "intent_summary": "={{ $json.intent_summary }}",
+            "h2_outline": "={{ $json.h2_outline }}",
+            "semantic_terms": "={{ $json.semantic_terms }}",
+            "word_count_target": "={{ $json.word_count_target }}",
+            "schema_type": "={{ $json.schema_type }}",
+            "status": "pending"
+          }
+        },
+        "options": {}
+      },
+      "id": "node-store-briefs",
+      "name": "Store Briefs in DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [1420, 460],
+      "credentials": {
+        "postgres": {
+          "name": "SEO Tracker Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}"},
+            {"name": "anthropic-version", "value": "2023-06-01"},
+            {"name": "content-type", "value": "application/json"}
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"{{ $env.CLAUDE_MODEL }}\",\n  \"max_tokens\": 8192,\n  \"system\": \"You are an expert B2B SEO content writer for marketing analytics. Write in English for Google/GEO. Start with 40-60 word direct answer. Include FAQ section. Return strict JSON: {\\\"title\\\":\\\"...\\\",\\\"meta_description\\\":\\\"...\\\",\\\"slug\\\":\\\"...\\\",\\\"body_html\\\":\\\"...\\\",\\\"focus_keyword\\\":\\\"...\\\",\\\"word_count\\\":2100}\",\n  \"messages\": [{\n    \"role\": \"user\",\n    \"content\": \"Write a 2000+ word SEO article for keyword: {{ $json.target_keyword }}. Include answer-first intro, FAQ section, JSON-LD schema. Return strict JSON only.\"\n  }]\n}",
+        "options": {}
+      },
+      "id": "node-claude-content",
+      "name": "Claude: Generate EN Article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1620, 400]
+    },
+    {
+      "parameters": {
+        "url": "=https://llm.api.cloud.yandex.net/foundationModels/v1/completion",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "Authorization", "value": "=Api-Key {{ $env.YANDEX_CLOUD_API_KEY }}"},
+            {"name": "Content-Type", "value": "application/json"}
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"modelUri\": \"gpt://{{ $env.YANDEX_GPT_FOLDER_ID }}/{{ $env.YANDEX_GPT_MODEL }}\",\n  \"completionOptions\": {\"stream\": false},\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"text\": \"Ты SEO-копирайтер для маркетинговой аналитики B2B. Пишешь для Яндекса (поведенческие факторы). Начинай с прямого ответа 40-60 слов. Минимум 1500 слов. Верни строгий JSON: {title, meta_description, slug, body_html, focus_keyword, word_count}\"\n    },\n    {\n      \"role\": \"user\",\n      \"text\": \"Напиши SEO-статью для Яндекса по запросу: {{ $json.target_keyword }}. Минимум 1500 слов, блок FAQ. Верни только JSON.\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "node-yandexgpt-content",
+      "name": "YandexGPT: Generate RU Article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1620, 540]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse article from Claude or YandexGPT response\nconst input = $input.first();\nconst brief = $('Store Briefs in DB').first().json;\nconst source = $node['Claude: Generate EN Article'] ? 'claude' : 'yandexgpt';\n\nlet articleText = '';\n\n// Claude response format\nif (input.json?.content?.[0]?.text) {\n  articleText = input.json.content[0].text;\n}\n// YandexGPT response format\nelse if (input.json?.result?.alternatives?.[0]?.message?.text) {\n  articleText = input.json.result.alternatives[0].message.text;\n}\n\nlet article;\ntry {\n  // Strip markdown code fences if present\n  articleText = articleText.replace(/```json\\s*/g, '').replace(/```\\s*/g, '').trim();\n  article = JSON.parse(articleText);\n} catch (e) {\n  throw new Error('Article JSON parse error: ' + e.message + ' | Text: ' + articleText.substring(0, 200));\n}\n\nreturn [{ json: { ...article, model_used: source, brief_id: brief.id } }];"
+      },
+      "id": "node-parse-article",
+      "name": "Parse Article JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1820, 460]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": {"value": "articles", "mode": "list"},
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "brief_id": "={{ $json.brief_id }}",
+            "keyword_id": "={{ $('Split by Keyword').item.json.keyword_id }}",
+            "language": "={{ $json.slug?.startsWith('ru') || $('Store Briefs in DB').item.json.language === 'ru' ? 'ru' : 'en' }}",
+            "title": "={{ $json.title }}",
+            "slug": "={{ $json.slug }}",
+            "meta_description": "={{ $json.meta_description }}",
+            "body_html": "={{ $json.body_html }}",
+            "word_count": "={{ $json.word_count || 0 }}",
+            "focus_keyword": "={{ $json.focus_keyword }}",
+            "model_used": "={{ $json.model_used }}",
+            "status": "pending_review",
+            "review_requested_at": "={{ new Date().toISOString() }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "node-store-article",
+      "name": "Store Article in DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [2020, 460],
+      "credentials": {
+        "postgres": {
+          "name": "SEO Tracker Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=📝 <b>Article Ready for Review</b>\n\n<b>Title:</b> {{ $('Parse Article JSON').item.json.title }}\n<b>Language:</b> {{ $json.language }}\n<b>Words:</b> {{ $('Parse Article JSON').item.json.word_count }}\n<b>Article ID:</b> <code>{{ $json.id }}</code>\n\nReply with:\n✅ /approve_{{ $json.id }}\n❌ /reject_{{ $json.id }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "node-tg-review-request",
+      "name": "Telegram: Request Review",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [2220, 460],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "article-review",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook-review",
+      "name": "Review Decision Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 1100]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse /approve_ID or /reject_ID command from Telegram webhook\nconst body = $input.first().json;\nconst text = body?.message?.text || body?.text || '';\nconst approveMatch = text.match(/\\/approve_(\\d+)/);\nconst rejectMatch = text.match(/\\/reject_(\\d+)/);\n\nif (approveMatch) {\n  return [{ json: { article_id: parseInt(approveMatch[1]), decision: 'approved' } }];\n} else if (rejectMatch) {\n  return [{ json: { article_id: parseInt(rejectMatch[1]), decision: 'rejected' } }];\n} else {\n  throw new Error('Unknown command: ' + text);\n}"
+      },
+      "id": "node-parse-review",
+      "name": "Parse Review Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [420, 1100]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "=UPDATE articles SET status = '{{ $json.decision }}', review_decision_at = NOW(), updated_at = NOW() WHERE id = {{ $json.article_id }} RETURNING id, language, title, slug;",
+        "options": {}
+      },
+      "id": "node-update-article-status",
+      "name": "Update Article Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [620, 1100],
+      "credentials": {
+        "postgres": {
+          "name": "SEO Tracker Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $('Parse Review Decision').item.json.decision }}",
+              "rightValue": "approved",
+              "operator": {"type": "string", "operation": "equals"}
+            }
+          ]
+        }
+      },
+      "id": "node-is-approved",
+      "name": "Is Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [820, 1100]
+    },
+    {
+      "parameters": {
+        "url": "=={{ $json.language === 'en' ? $env.WP_EN_URL : $env.WP_RU_URL }}/wp-json/wp/v2/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"title\": \"{{ $json.title }}\",\n  \"slug\": \"{{ $json.slug }}\",\n  \"status\": \"publish\",\n  \"content\": \"{{ $json.body_html }}\",\n  \"meta\": {\n    \"_yoast_wpseo_metadesc\": \"{{ $json.meta_description }}\",\n    \"_yoast_wpseo_focuskw\": \"{{ $json.focus_keyword }}\"\n  }\n}",
+        "options": {}
+      },
+      "id": "node-wp-publish",
+      "name": "WordPress: Publish Article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1020, 1060]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "=UPDATE articles SET wp_post_id = {{ $json.id }}, wp_post_url = '{{ $json.link }}', status = 'published', published_at = NOW(), updated_at = NOW() WHERE id = {{ $('Update Article Status').item.json.id }};",
+        "options": {}
+      },
+      "id": "node-save-wp-result",
+      "name": "Save WP Post ID",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [1220, 1060],
+      "credentials": {
+        "postgres": {
+          "name": "SEO Tracker Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.indexnow.org/indexnow",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"host\": \"{{ $('WordPress: Publish Article').item.json.link?.replace('https://', '').replace('http://', '').split('/')[0] }}\",\n  \"key\": \"{{ $env.INDEXNOW_KEY }}\",\n  \"urlList\": [\"{{ $('WordPress: Publish Article').item.json.link }}\"]\n}",
+        "options": {}
+      },
+      "id": "node-indexnow",
+      "name": "IndexNow Submission",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1420, 1060]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.webmaster.yandex.net/v4/user/hosts/{{ $env.YANDEX_WEBMASTER_HOST_ID }}/recrawl/queue",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "Authorization", "value": "=OAuth {{ $env.YANDEX_OAUTH_TOKEN }}"},
+            {"name": "Content-Type", "value": "application/json"}
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"url\": \"{{ $('WordPress: Publish Article').item.json.link }}\"}",
+        "options": {}
+      },
+      "id": "node-yandex-webmaster",
+      "name": "Yandex Webmaster Submit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1620, 1060]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=✅ <b>Article Published!</b>\n\n<b>Title:</b> {{ $('Update Article Status').item.json.title }}\n<b>URL:</b> {{ $('WordPress: Publish Article').item.json.link }}\n\nIndexNow ✅ | Yandex Webmaster ✅",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "node-tg-published",
+      "name": "Telegram: Article Published",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [1820, 1060],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api4.seranking.com/stat/keywords?siteId={{ $env.SE_RANKING_PROJECT_ID_EN }}&dateFrom={{ new Date().toISOString().split('T')[0] }}&dateTo={{ new Date().toISOString().split('T')[0] }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "Authorization", "value": "=Token {{ $env.SE_RANKING_API_KEY }}"}
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-se-ranking-en",
+      "name": "SE Ranking: Google Positions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [420, 800]
+    },
+    {
+      "parameters": {
+        "url": "=https://api4.seranking.com/stat/keywords?siteId={{ $env.SE_RANKING_PROJECT_ID_RU }}&dateFrom={{ new Date().toISOString().split('T')[0] }}&dateTo={{ new Date().toISOString().split('T')[0] }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "Authorization", "value": "=Token {{ $env.SE_RANKING_API_KEY }}"}
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-se-ranking-ru",
+      "name": "SE Ranking: Yandex Positions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [420, 880]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  'Google' as engine,\n  COUNT(*) FILTER (WHERE position <= 10) as top10,\n  COUNT(*) FILTER (WHERE position <= 20) as top20,\n  COUNT(*) FILTER (WHERE position <= 50) as top50\nFROM (\n  SELECT DISTINCT ON (keyword_id) position\n  FROM rank_snapshots WHERE search_engine = 'google'\n  ORDER BY keyword_id, snapshot_date DESC\n) g\nUNION ALL\nSELECT\n  'Yandex' as engine,\n  COUNT(*) FILTER (WHERE position <= 10) as top10,\n  COUNT(*) FILTER (WHERE position <= 20) as top20,\n  COUNT(*) FILTER (WHERE position <= 50) as top50\nFROM (\n  SELECT DISTINCT ON (keyword_id) position\n  FROM rank_snapshots WHERE search_engine = 'yandex'\n  ORDER BY keyword_id, snapshot_date DESC\n) y;",
+        "options": {}
+      },
+      "id": "node-rank-stats",
+      "name": "Get Rank Stats",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [620, 840],
+      "credentials": {
+        "postgres": {
+          "name": "SEO Tracker Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=📊 <b>Weekly SEO Rankings Report</b>\n{{ new Date().toISOString().split('T')[0] }}\n\n🇬🇧 <b>Google:</b> Top 10: {{ $json.filter(r => r.engine === 'Google')[0]?.top10 || 0 }} | Top 20: {{ $json.filter(r => r.engine === 'Google')[0]?.top20 || 0 }} | Top 50: {{ $json.filter(r => r.engine === 'Google')[0]?.top50 || 0 }}\n\n🇷🇺 <b>Yandex:</b> Top 10: {{ $json.filter(r => r.engine === 'Yandex')[0]?.top10 || 0 }} | Top 20: {{ $json.filter(r => r.engine === 'Yandex')[0]?.top20 || 0 }} | Top 50: {{ $json.filter(r => r.engine === 'Yandex')[0]?.top50 || 0 }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "node-tg-rank-report",
+      "name": "Telegram: Weekly Rank Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [820, 840],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK"
+      },
+      "id": "node-review-respond",
+      "name": "Respond to Review",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [420, 1300]
+    }
+  ],
+  "connections": {
+    "Monday 08:00 — Keyword Discovery": {
+      "main": [
+        [
+          {"node": "DataForSEO: EN Keywords", "type": "main", "index": 0},
+          {"node": "Keys.so: RU Keywords", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "DataForSEO: EN Keywords": {
+      "main": [[{"node": "Merge & Pair Keywords", "type": "main", "index": 0}]]
+    },
+    "Keys.so: RU Keywords": {
+      "main": [[{"node": "Merge & Pair Keywords", "type": "main", "index": 0}]]
+    },
+    "Merge & Pair Keywords": {
+      "main": [[{"node": "Store Keywords in DB", "type": "main", "index": 0}]]
+    },
+    "Store Keywords in DB": {
+      "main": [[{"node": "Telegram: Keywords Discovered", "type": "main", "index": 0}]]
+    },
+    "Wednesday 08:00 — Content Generation": {
+      "main": [[{"node": "Get Queued Keywords", "type": "main", "index": 0}]]
+    },
+    "Get Queued Keywords": {
+      "main": [[{"node": "Split by Keyword", "type": "main", "index": 0}]]
+    },
+    "Split by Keyword": {
+      "main": [
+        [
+          {"node": "SERP Analysis (EN)", "type": "main", "index": 0},
+          {"node": "Generate Content Brief", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "Generate Content Brief": {
+      "main": [[{"node": "Parse Brief → EN + RU", "type": "main", "index": 0}]]
+    },
+    "Parse Brief → EN + RU": {
+      "main": [[{"node": "Store Briefs in DB", "type": "main", "index": 0}]]
+    },
+    "Store Briefs in DB": {
+      "main": [
+        [{"node": "Claude: Generate EN Article", "type": "main", "index": 0}],
+        [{"node": "YandexGPT: Generate RU Article", "type": "main", "index": 0}]
+      ]
+    },
+    "Claude: Generate EN Article": {
+      "main": [[{"node": "Parse Article JSON", "type": "main", "index": 0}]]
+    },
+    "YandexGPT: Generate RU Article": {
+      "main": [[{"node": "Parse Article JSON", "type": "main", "index": 0}]]
+    },
+    "Parse Article JSON": {
+      "main": [[{"node": "Store Article in DB", "type": "main", "index": 0}]]
+    },
+    "Store Article in DB": {
+      "main": [[{"node": "Telegram: Request Review", "type": "main", "index": 0}]]
+    },
+    "Friday 09:00 — Weekly Rank Report": {
+      "main": [
+        [
+          {"node": "SE Ranking: Google Positions", "type": "main", "index": 0},
+          {"node": "SE Ranking: Yandex Positions", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "SE Ranking: Google Positions": {
+      "main": [[{"node": "Get Rank Stats", "type": "main", "index": 0}]]
+    },
+    "SE Ranking: Yandex Positions": {
+      "main": [[{"node": "Get Rank Stats", "type": "main", "index": 0}]]
+    },
+    "Get Rank Stats": {
+      "main": [[{"node": "Telegram: Weekly Rank Report", "type": "main", "index": 0}]]
+    },
+    "Review Decision Webhook": {
+      "main": [[{"node": "Parse Review Decision", "type": "main", "index": 0}]]
+    },
+    "Parse Review Decision": {
+      "main": [
+        [{"node": "Update Article Status", "type": "main", "index": 0}],
+        [{"node": "Respond to Review", "type": "main", "index": 0}]
+      ]
+    },
+    "Update Article Status": {
+      "main": [[{"node": "Is Approved?", "type": "main", "index": 0}]]
+    },
+    "Is Approved?": {
+      "main": [
+        [{"node": "WordPress: Publish Article", "type": "main", "index": 0}],
+        []
+      ]
+    },
+    "WordPress: Publish Article": {
+      "main": [[{"node": "Save WP Post ID", "type": "main", "index": 0}]]
+    },
+    "Save WP Post ID": {
+      "main": [
+        [{"node": "IndexNow Submission", "type": "main", "index": 0}],
+        [{"node": "Yandex Webmaster Submit", "type": "main", "index": 0}]
+      ]
+    },
+    "IndexNow Submission": {
+      "main": [[{"node": "Telegram: Article Published", "type": "main", "index": 0}]]
+    },
+    "Yandex Webmaster Submit": {
+      "main": [[{"node": "Telegram: Article Published", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Moscow",
+    "saveManualExecutions": true
+  },
+  "meta": {
+    "templateId": "dual-market-seo-v1"
+  }
+}

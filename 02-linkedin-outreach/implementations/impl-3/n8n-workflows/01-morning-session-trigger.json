@@ -1,0 +1,71 @@
+{
+  "name": "01 - Morning Session Trigger (9 AM daily)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "cron-9am",
+      "name": "Cron: 9 AM Mon-Fri",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.DATABASE_URL }}",
+        "operation": "executeQuery",
+        "query": "SELECT linkedin_url, name, company, role FROM prospect_conversations WHERE status = 'new' LIMIT 5"
+      },
+      "id": "fetch-new-prospects",
+      "name": "Fetch 5 New Prospects",
+      "type": "n8n-nodes-base.postgres",
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://api:3001/webhooks/n8n/morning-session",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-N8N-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "body": "={{ JSON.stringify({ prospects: $json }) }}"
+      },
+      "id": "trigger-agent",
+      "name": "Trigger Morning Session",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "sendBody": true,
+        "body": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_DAILY_REPORT_CHAT_ID }}\",\n  \"text\": \"🌅 Morning session started. Processing {{ $('Fetch 5 New Prospects').item.json.length || 0 }} new prospects + checking replies.\"\n}"
+      },
+      "id": "telegram-session-start",
+      "name": "Telegram: Session Started",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [900, 300]
+    }
+  ],
+  "connections": {
+    "Cron: 9 AM Mon-Fri": { "main": [[{ "node": "Fetch 5 New Prospects", "type": "main", "index": 0 }]] },
+    "Fetch 5 New Prospects": { "main": [[{ "node": "Trigger Morning Session", "type": "main", "index": 0 }]] },
+    "Trigger Morning Session": { "main": [[{ "node": "Telegram: Session Started", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["morning-session", "claude-agent", "linkedin"]
+}

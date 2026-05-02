@@ -1,0 +1,62 @@
+{
+  "name": "V5 — Content Generation (YandexGPT + Claude)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v5/generate",
+        "responseMode": "responseNode"
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook: Generate Article",
+      "type": "n8n-nodes-base.webhook",
+      "position": [240, 300],
+      "notes": "POST body: {topic_id: int} or {topic_title: string, keywords: [...]}"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst topicId = body.topic_id;\nconst topicTitle = body.topic_title || '';\nconst keywords = body.keywords || [];\n\nreturn [{ json: { topic_id: topicId, topic_title: topicTitle, keywords, timestamp: Date.now() }}];"
+      },
+      "id": "parse-webhook-input",
+      "name": "Parse Input",
+      "type": "n8n-nodes-base.code",
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "command": "=python3 /scripts/pipeline.py {{ $json.topic_id ? '--topic-id ' + $json.topic_id : '--topic-title \"' + $json.topic_title + '\"' }} {{ $json.keywords.length ? '--topic-keywords \"' + $json.keywords.join(',') + '\"' : '' }}"
+      },
+      "id": "run-pipeline",
+      "name": "Run V5 Pipeline",
+      "type": "n8n-nodes-base.executeCommand",
+      "position": [680, 300],
+      "notes": "Runs full pipeline: YandexGPT → Claude → Trust Gate → WordPress → VK → Telegram → Habr queue → EN adaptation → Medium"
+    },
+    {
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '{}';\nconst exitCode = $input.first().json.exitCode || 0;\ntry {\n  const result = JSON.parse(stdout);\n  return [{ json: { ...result, pipeline_exit_code: exitCode }}];\n} catch(e) {\n  return [{ json: { error: 'parse_failed', stdout, exitCode }}];\n}"
+      },
+      "id": "parse-pipeline-output",
+      "name": "Parse Pipeline Output",
+      "type": "n8n-nodes-base.code",
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "webhook-response",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [1120, 300]
+    }
+  ],
+  "connections": {
+    "Webhook: Generate Article": {"main": [[{"node": "Parse Input", "type": "main", "index": 0}]]},
+    "Parse Input": {"main": [[{"node": "Run V5 Pipeline", "type": "main", "index": 0}]]},
+    "Run V5 Pipeline": {"main": [[{"node": "Parse Pipeline Output", "type": "main", "index": 0}]]},
+    "Parse Pipeline Output": {"main": [[{"node": "Respond to Webhook", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1", "timeout": 600}
+}

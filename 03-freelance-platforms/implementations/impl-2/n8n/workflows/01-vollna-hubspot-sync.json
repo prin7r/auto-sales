@@ -1,0 +1,308 @@
+{
+  "name": "01 — Vollna Webhook → Score → HubSpot + Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vollna-webhook",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-vollna",
+      "name": "Vollna Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "vollna-inbound",
+      "notes": "Vollna POSTs here when a matching job is found. Set this URL in Vollna → Settings → Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize Vollna webhook payload to our standard job format\nconst body = $input.first().json.body || $input.first().json;\n\n// Vollna sends different field names depending on plan\nconst job = {\n  platform: 'upwork',\n  source: 'vollna',\n  external_id: body.job_id || body.id || body.uid,\n  title: body.title || body.job_title || 'Unknown',\n  description: body.description || body.snippet || body.job_description || '',\n  budget_min: parseFloat(body.budget_min || body.budget?.min || 0),\n  budget_max: parseFloat(body.budget_max || body.budget?.max || 0),\n  budget_type: body.job_type || body.contract_type || 'unknown',\n  budget_currency: 'USD',\n  client_rating: parseFloat(body.client_rating || body.client?.rating || 0),\n  client_spent: parseFloat(body.client_total_spent || body.client?.total_spent || 0),\n  proposals_count: parseInt(body.proposals_count || body.bids_count || 0),\n  posted_at: body.posted_on || body.created_at || new Date().toISOString(),\n  url: body.url || body.job_url || `https://www.upwork.com/jobs/${body.job_id}`,\n  raw: JSON.stringify(body)\n};\n\nreturn [{ json: job }];"
+      },
+      "id": "normalize-vollna",
+      "name": "Normalize Vollna Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "={{ $env.GOOGLE_SHEETS_DOC_ID }}",
+        "sheetName": "jobs_seen",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "platform": "={{ $json.platform }}",
+            "external_id": "={{ $json.external_id }}",
+            "title": "={{ $json.title }}",
+            "url": "={{ $json.url }}",
+            "added_at": "={{ $now.toISO() }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "dedup-check",
+      "name": "Log to Seen Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [650, 300],
+      "notes": "Append to seen list. Previous runs prevent re-processing via IF node below."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "budget-check",
+              "leftValue": "={{ $json.budget_max }}",
+              "rightValue": 500,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "filter-budget",
+      "name": "Budget Filter (≥$500)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.OPENROUTER_API_KEY }}"
+            },
+            {
+              "name": "HTTP-Referer",
+              "value": "https://github.com/auto-sales/freelance-impl"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "={{ $env.OPENROUTER_SCORING_MODEL }}"
+            },
+            {
+              "name": "messages",
+              "value": "=[\n  {\n    \"role\": \"system\",\n    \"content\": {{ JSON.stringify($node['Load Scoring Prompt'].json.prompt) }}\n  },\n  {\n    \"role\": \"user\",\n    \"content\": \"Score this Upwork job for a B2B marketing analytics company:\\n\\nTitle: {{ $json.title }}\\n\\nDescription: {{ $json.description.substring(0, 1500) }}\\n\\nBudget: ${{ $json.budget_min }}–${{ $json.budget_max }} ({{ $json.budget_type }})\\nClient rating: {{ $json.client_rating }}/5\\nClient total spent: ${{ $json.client_spent }}\\nExisting proposals: {{ $json.proposals_count }}\\n\\nRespond with JSON only: {\\\"score\\\": <1-10>, \\\"rationale\\\": \\\"<2 sentences>\\\", \\\"fit\\\": \\\"<high|medium|low>\\\"}\"\n  }\n]"
+            },
+            {
+              "name": "response_format",
+              "value": "={\"type\": \"json_object\"}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ai-scoring",
+      "name": "AI Scoring (Claude Haiku)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse AI scoring response\nconst response = $input.first().json;\nconst content = response.choices?.[0]?.message?.content || '{}';\nlet scoring;\ntry {\n  scoring = JSON.parse(content);\n} catch (e) {\n  scoring = { score: 0, rationale: 'Parse error: ' + content, fit: 'low' };\n}\n\nconst job = $node['Normalize Vollna Payload'].json;\nreturn [{ json: { ...job, ai_score: scoring.score, ai_rationale: scoring.rationale, ai_fit: scoring.fit } }];"
+      },
+      "id": "parse-score",
+      "name": "Parse Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true },
+          "conditions": [
+            {
+              "id": "score-threshold",
+              "leftValue": "={{ $json.ai_score }}",
+              "rightValue": "={{ parseInt($env.JOB_SCORE_MIN_NOTIFY || '7') }}",
+              "operator": { "type": "number", "operation": "gte" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "score-gate",
+      "name": "Score ≥ Threshold?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1500, 200]
+    },
+    {
+      "parameters": {
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.OPENROUTER_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "model", "value": "={{ $env.OPENROUTER_PROPOSAL_MODEL }}" },
+            {
+              "name": "messages",
+              "value": "=[\n  {\n    \"role\": \"system\",\n    \"content\": \"You are a proposal writer for a B2B marketing analytics company. Company: {{ $env.COMPANY_NAME }}. Services: {{ $env.COMPANY_SERVICES }}. Case studies: {{ $env.COMPANY_CASE_STUDIES }}. Write a compelling, personalized Upwork cover letter (200-300 words). Start with a specific insight about their business problem. Show relevant experience. End with a clear CTA. Do NOT use generic phrases like 'I am interested in your project'.\"\n  },\n  {\n    \"role\": \"user\",\n    \"content\": \"Write a proposal for this Upwork job:\\n\\nTitle: {{ $json.title }}\\n\\nDescription: {{ $json.description.substring(0, 2000) }}\\n\\nAI analysis: {{ $json.ai_rationale }}\"\n  }\n]"
+            }
+          ]
+        }
+      },
+      "id": "generate-proposal",
+      "name": "Generate Proposal (Claude Sonnet)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1750, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "const proposalResp = $input.first().json;\nconst proposal = proposalResp.choices?.[0]?.message?.content || 'Proposal generation failed';\nconst job = $node['Parse Score'].json;\n\nconst isPriority = job.ai_score >= parseInt($env.JOB_SCORE_PRIORITY || '9');\nconst priorityFlag = isPriority ? '🔥 PRIORITY' : '';\nconst scoreEmoji = job.ai_score >= 9 ? '💎' : job.ai_score >= 7 ? '✅' : '⚠️';\n\nconst message = [\n  `${scoreEmoji} ${priorityFlag} *Новая вакансия Upwork*`,\n  ``,\n  `*${job.title.substring(0, 80)}*`,\n  ``,\n  `📊 Скор: ${job.ai_score}/10`,\n  `💰 Бюджет: $${job.budget_min}–$${job.budget_max} (${job.budget_type})`,\n  `⭐ Клиент: ${job.client_rating}/5, потратил $${job.client_spent?.toLocaleString()}`,\n  `👥 Конкурентов: ${job.proposals_count}`,\n  ``,\n  `📝 *Анализ:* ${job.ai_rationale}`,\n  ``,\n  `📄 *Черновик предложения:*`,\n  ``,\n  proposal.substring(0, 1500),\n  ``,\n  `🔗 [Открыть вакансию](${job.url})`\n].join('\\n');\n\nreturn [{ json: { ...job, proposal_draft: proposal, telegram_message: message } }];"
+      },
+      "id": "build-message",
+      "name": "Build Telegram Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1950, 100]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.telegram_message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "reply_markup": "={\"inline_keyboard\": [[{\"text\": \"✅ Отправить\", \"callback_data\": \"approve_{{ $json.external_id }}\"}, {\"text\": \"✏️ Редактировать\", \"callback_data\": \"edit_{{ $json.external_id }}\"}, {\"text\": \"❌ Пропустить\", \"callback_data\": \"skip_{{ $json.external_id }}\"}]]}"
+        }
+      },
+      "id": "send-telegram",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [2150, 100]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.hubapi.com/crm/v3/objects/deals",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.HUBSPOT_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"properties\": {\n    \"dealname\": \"[Upwork] {{ $json.title.substring(0, 80) }}\",\n    \"pipeline\": \"{{ $env.HUBSPOT_PIPELINE_ID }}\",\n    \"dealstage\": \"{{ $env.HUBSPOT_STAGE_NEW_LEAD }}\",\n    \"amount\": {{ $json.budget_max || 0 }},\n    \"description\": \"Platform: Upwork\\nScore: {{ $json.ai_score }}/10\\nURL: {{ $json.url }}\\n\\nAI Analysis: {{ $json.ai_rationale }}\",\n    \"hs_deal_source\": \"OTHER\",\n    \"hs_deal_source_detail_1\": \"Vollna/Upwork Auto-Monitor\"\n  }\n}"
+      },
+      "id": "create-hubspot-deal",
+      "name": "Create HubSpot Deal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2350, 100]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "={{ $env.GOOGLE_SHEETS_DOC_ID }}",
+        "sheetName": "jobs_log",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "platform": "upwork",
+            "external_id": "={{ $json.external_id }}",
+            "title": "={{ $json.title }}",
+            "url": "={{ $json.url }}",
+            "ai_score": "={{ $json.ai_score }}",
+            "ai_rationale": "={{ $json.ai_rationale }}",
+            "budget_range": "=${{ $json.budget_min }}–${{ $json.budget_max }}",
+            "status": "notified",
+            "logged_at": "={{ $now.toISO() }}"
+          }
+        }
+      },
+      "id": "log-to-sheets",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [2550, 100]
+    }
+  ],
+  "connections": {
+    "Vollna Webhook": {
+      "main": [[ { "node": "Normalize Vollna Payload", "type": "main", "index": 0 } ]]
+    },
+    "Normalize Vollna Payload": {
+      "main": [[ { "node": "Log to Seen Sheet", "type": "main", "index": 0 } ]]
+    },
+    "Log to Seen Sheet": {
+      "main": [[ { "node": "Budget Filter (≥$500)", "type": "main", "index": 0 } ]]
+    },
+    "Budget Filter (≥$500)": {
+      "main": [
+        [ { "node": "AI Scoring (Claude Haiku)", "type": "main", "index": 0 } ],
+        []
+      ]
+    },
+    "AI Scoring (Claude Haiku)": {
+      "main": [[ { "node": "Parse Score", "type": "main", "index": 0 } ]]
+    },
+    "Parse Score": {
+      "main": [[ { "node": "Score ≥ Threshold?", "type": "main", "index": 0 } ]]
+    },
+    "Score ≥ Threshold?": {
+      "main": [
+        [ { "node": "Generate Proposal (Claude Sonnet)", "type": "main", "index": 0 } ],
+        []
+      ]
+    },
+    "Generate Proposal (Claude Sonnet)": {
+      "main": [[ { "node": "Build Telegram Message", "type": "main", "index": 0 } ]]
+    },
+    "Build Telegram Message": {
+      "main": [[ { "node": "Send to Telegram", "type": "main", "index": 0 } ]]
+    },
+    "Send to Telegram": {
+      "main": [[ { "node": "Create HubSpot Deal", "type": "main", "index": 0 } ]]
+    },
+    "Create HubSpot Deal": {
+      "main": [[ { "node": "Log to Google Sheets", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": ""
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "description": "Vollna webhook → AI scoring → proposal generation → Telegram notification with inline buttons → HubSpot deal creation. Handles Upwork job leads from Vollna monitoring service."
+  }
+}

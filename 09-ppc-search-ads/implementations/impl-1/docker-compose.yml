@@ -1,0 +1,73 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ppc_pipeline_postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ppc_pipeline}
+      POSTGRES_USER: ${POSTGRES_USER:-ppc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./schemas/ppc_pipeline.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ppc}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: ppc_pipeline_n8n
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=${N8N_BASIC_AUTH_ACTIVE:-true}
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD:-changeme}
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=${N8N_PORT:-5679}
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=${WEBHOOK_URL:-http://localhost:5679}
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=${POSTGRES_DB:-ppc_pipeline}
+      - DB_POSTGRESDB_USER=${POSTGRES_USER:-ppc}
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD:-changeme}
+      - N8N_ENCRYPTION_KEY=ppc-pipeline-encryption-key-change-me
+      # API keys for n8n workflows
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-6}
+      - GOOGLE_ADS_DEVELOPER_TOKEN=${GOOGLE_ADS_DEVELOPER_TOKEN}
+      - GOOGLE_ADS_CUSTOMER_ID=${GOOGLE_ADS_CUSTOMER_ID}
+      - YANDEX_DIRECT_TOKEN=${YANDEX_DIRECT_TOKEN}
+      - YANDEX_DIRECT_LOGIN=${YANDEX_DIRECT_LOGIN}
+      - YANDEX_METRICA_TOKEN=${YANDEX_METRICA_TOKEN}
+      - YANDEX_METRICA_COUNTER_ID=${YANDEX_METRICA_COUNTER_ID}
+      - ADALYSIS_API_KEY=${ADALYSIS_API_KEY}
+      - HUBSPOT_ACCESS_TOKEN=${HUBSPOT_ACCESS_TOKEN}
+      - AMOCRM_DOMAIN=${AMOCRM_DOMAIN}
+      - AMOCRM_ACCESS_TOKEN=${AMOCRM_ACCESS_TOKEN}
+      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_ALERT_CHAT_ID=${TELEGRAM_ALERT_CHAT_ID}
+      - CPA_ALERT_THRESHOLD_PCT=${CPA_ALERT_THRESHOLD_PCT:-25}
+      - BUDGET_ALERT_THRESHOLD_PCT=${BUDGET_ALERT_THRESHOLD_PCT:-80}
+      - NEGATIVE_CONFIDENCE_THRESHOLD=${NEGATIVE_CONFIDENCE_THRESHOLD:-85}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n-workflows:/home/node/workflows:ro
+      - ./scripts:/home/node/scripts:ro
+    ports:
+      - "5679:5679"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  n8n_data:

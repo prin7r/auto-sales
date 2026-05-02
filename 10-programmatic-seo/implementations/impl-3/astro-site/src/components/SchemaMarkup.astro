@@ -1,0 +1,12 @@
+---
+// SchemaMarkup component — renders JSON-LD in <head>
+// Usage: pass schema as object or array
+export interface Props {
+  schema: object | object[];
+}
+
+const { schema } = Astro.props;
+const schemaArray = Array.isArray(schema) ? schema : [schema];
+---
+
+<script type="application/ld+json" set:html={JSON.stringify(schemaArray)} />

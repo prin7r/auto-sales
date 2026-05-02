@@ -1,0 +1,150 @@
+{
+  "name": "WhatsApp Lead Router + Drip Scheduler",
+  "nodes": [
+    {
+      "id": "webhook-ctwa",
+      "name": "CTWA Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "parameters": {
+        "path": "ctwa-lead",
+        "httpMethod": "POST",
+        "responseMode": "onReceived",
+        "responseData": "{ \"status\": \"ok\" }"
+      }
+    },
+    {
+      "id": "apollo-enrich",
+      "name": "Apollo Enrichment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [500, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apollo.io/v1/mixed_people/search",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {"name": "api_key", "value": "={{ $env.APOLLO_API_KEY }}"},
+            {"name": "q_keywords", "value": "={{ $json.name }}"},
+            {"name": "phone_numbers", "value": "=[\"{{ $json.phone }}\"]"}
+          ]
+        }
+      }
+    },
+    {
+      "id": "icp-score",
+      "name": "Calculate ICP Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300],
+      "parameters": {
+        "jsCode": "const lead = $('CTWA Lead Webhook').item.json;\nconst apollo = $('Apollo Enrichment').item.json;\n\nconst person = (apollo.people || [])[0] || {};\nconst org = person.organization || {};\n\nconst employees = org.estimated_num_employees || 0;\nconst industry = (org.industry || '').toLowerCase();\n\nlet score = 0;\nif (employees >= 50 && employees <= 500) score += 40;\nelse if (employees > 500) score += 20;\n\nconst goodIndustries = ['marketing', 'ecommerce', 'saas', 'fintech', 'retail'];\nif (goodIndustries.some(i => industry.includes(i))) score += 30;\n\n// Phone prefix check\nconst phone = (lead.phone || '').replace('+', '');\nconst isRussia = phone.startsWith('7') && phone.length === 11;\n\nreturn [{\n  json: {\n    ...lead,\n    icp_score: score,\n    is_russia: isRussia,\n    company: org.name || lead.company || '',\n    industry: org.industry || '',\n    company_size: employees,\n    apollo_data: person\n  }\n}];"
+      }
+    },
+    {
+      "id": "route-russia",
+      "name": "Route Russia vs Global",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1000, 300],
+      "parameters": {
+        "conditions": {
+          "options": {"caseSensitive": false},
+          "conditions": [
+            {
+              "leftValue": "={{ $json.is_russia }}",
+              "rightValue": true,
+              "operator": {"type": "boolean", "operation": "equal"}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "telegram-route",
+      "name": "Route to Telegram Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1250, 200],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TELEGRAM_AGENT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {"name": "phone", "value": "={{ $json.phone }}"},
+            {"name": "name", "value": "={{ $json.name }}"},
+            {"name": "source", "value": "whatsapp_ctwa_redirect"}
+          ]
+        }
+      }
+    },
+    {
+      "id": "whatsapp-welcome",
+      "name": "Send WhatsApp Welcome",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1250, 400],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/api/messages/send",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {"name": "phone", "value": "={{ $json.phone }}"},
+            {"name": "message", "value": "Welcome! I'm an AI assistant from [Company]. I'll send you our qualification form in just a moment."}
+          ]
+        }
+      }
+    },
+    {
+      "id": "hubspot-create",
+      "name": "Create HubSpot Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [1500, 400],
+      "parameters": {
+        "operation": "upsert",
+        "resource": "contact",
+        "additionalFields": {
+          "phone": "={{ $json.phone }}",
+          "company": "={{ $json.company }}",
+          "industry": "={{ $json.industry }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "CTWA Lead Webhook": {
+      "main": [
+        [{"node": "Apollo Enrichment", "type": "main", "index": 0}]
+      ]
+    },
+    "Apollo Enrichment": {
+      "main": [
+        [{"node": "Calculate ICP Score", "type": "main", "index": 0}]
+      ]
+    },
+    "Calculate ICP Score": {
+      "main": [
+        [{"node": "Route Russia vs Global", "type": "main", "index": 0}]
+      ]
+    },
+    "Route Russia vs Global": {
+      "main": [
+        [{"node": "Route to Telegram Agent", "type": "main", "index": 0}],
+        [{"node": "Send WhatsApp Welcome", "type": "main", "index": 0}]
+      ]
+    },
+    "Send WhatsApp Welcome": {
+      "main": [
+        [{"node": "Create HubSpot Contact", "type": "main", "index": 0}]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

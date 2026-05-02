@@ -1,0 +1,231 @@
+{
+  "name": "Tier 2 Article — Full Pipeline (Research → Write → Format → Approve → Publish)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "tier2-trigger",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "tier2-article-pipeline",
+      "notes": "POST body: { topic: string, language: 'en'|'ru'|'both', tier: 1|2, priority: 1-10 }"
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "topic_queue",
+        "columns": "topic,tier,language,status",
+        "additionalFields": {}
+      },
+      "id": "db-insert-topic",
+      "name": "Insert to Topic Queue",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/research_agent.py --topic {{ $json.topic }} --language {{ $json.language }} --output /tmp/research_{{ $now }}.json && cat /tmp/research_{{ $now }}.json"
+      },
+      "id": "research-agent",
+      "name": "Research Agent",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [650, 300],
+      "notes": "Perplexity + BuzzSumo + Firecrawl research. Output: research brief JSON"
+    },
+    {
+      "parameters": {
+        "jsCode": "const research = JSON.parse($input.first().json.stdout || '{}');\nreturn [{ json: { research, topic: $('Webhook Trigger').first().json.body.topic, language: $('Webhook Trigger').first().json.body.language, tier: $('Webhook Trigger').first().json.body.tier || 2 } }];"
+      },
+      "id": "parse-research",
+      "name": "Parse Research Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "command": "echo '{{ JSON.stringify($json.research) }}' > /tmp/research_input.json && python3 /app/scripts/writing_agent.py --topic '{{ $json.topic }}' --research-file /tmp/research_input.json --tier {{ $json.tier }} --language {{ $json.language }} --output /tmp/article_{{ $now }}.json && cat /tmp/article_{{ $now }}.json"
+      },
+      "id": "writing-agent",
+      "name": "Writing Agent",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1050, 300],
+      "notes": "Claude Sonnet generates full article with brand voice"
+    },
+    {
+      "parameters": {
+        "jsCode": "const article = JSON.parse($input.first().json.stdout || '{}');\nconst prev = $('Parse Research Output').first().json;\nreturn [{ json: { ...prev, article } }];"
+      },
+      "id": "parse-article",
+      "name": "Parse Article Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "command": "echo '{{ JSON.stringify($json.article) }}' > /tmp/article_input.json && python3 /app/scripts/platform_agent.py --article-file /tmp/article_input.json --language {{ $json.language }} --output /tmp/formats_{{ $now }}.json && cat /tmp/formats_{{ $now }}.json"
+      },
+      "id": "platform-agent",
+      "name": "Platform Agent",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1450, 300],
+      "notes": "Generates LinkedIn, Twitter, Beehiiv, Telegram, Medium, Habr/VC.ru formats"
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": "public",
+        "table": "articles",
+        "columns": "tier,language,status,topic,title_en,title_ru,body_en,body_ru,word_count_en",
+        "additionalFields": {}
+      },
+      "id": "db-save-article",
+      "name": "Save Article to DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [1650, 300]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/telegram_approval_bot.py --send-request --article-id {{ $json.article_db_id }} --title '{{ $json.article.title }}' --body-preview '{{ $json.article.body_en.substring(0, 1200) }}' --linkedin-post '{{ $json.formats.linkedin_post.substring(0, 500) }}'"
+      },
+      "id": "telegram-approval",
+      "name": "Send Telegram Approval Request",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1850, 300],
+      "notes": "Human reviews article in Telegram and approves/rejects (15 min review)"
+    },
+    {
+      "parameters": {
+        "unit": "minutes",
+        "value": 60,
+        "resumeWorkflow": true,
+        "options": {}
+      },
+      "id": "wait-for-approval",
+      "name": "Wait for Approval (up to 60 min)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [2050, 300]
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": "public",
+        "table": "approval_gates",
+        "additionalFields": {
+          "where": "article_id = '{{ $json.article_db_id }}' ORDER BY requested_at DESC LIMIT 1"
+        }
+      },
+      "id": "check-approval",
+      "name": "Check Approval Decision",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [2250, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {"caseSensitive": false},
+          "conditions": [
+            {
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "approved",
+              "operator": {"type": "string", "operation": "equals"}
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "approval-gate",
+      "name": "Approval Gate",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2450, 300]
+    },
+    {
+      "parameters": {
+        "command": "echo '{{ JSON.stringify($json.article) }}' > /tmp/article_pub.json && echo '{{ JSON.stringify($json.formats) }}' > /tmp/formats_pub.json && python3 /app/scripts/publishing_agent.py --article-file /tmp/article_pub.json --formats-file /tmp/formats_pub.json --article-id {{ $json.article_db_id }} --language {{ $json.language }}"
+      },
+      "id": "publishing-agent",
+      "name": "Publishing Agent",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [2650, 200],
+      "notes": "Publishes to WordPress + Buffer + Beehiiv + Medium"
+    },
+    {
+      "parameters": {
+        "webhookUrl": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "message": "❌ Article rejected or timed out: {{ $json.article.title }}. Check Telegram for reviewer notes.",
+        "options": {}
+      },
+      "id": "slack-rejection",
+      "name": "Slack Rejection Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [2650, 400]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/repurposing_engine.py --title '{{ $json.article.title }}' --url '{{ $json.published_results.wordpress_en.url }}' --language {{ $json.language }} --article-id {{ $json.article_db_id }}"
+      },
+      "id": "repurposing-engine",
+      "name": "Tier 3: Repurposing Engine",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [2850, 200],
+      "notes": "Generates 6 repurposed assets from published article"
+    },
+    {
+      "parameters": {
+        "webhookUrl": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "message": "✅ Article published: {{ $json.article.title }}\nWordPress: {{ $json.published_results.wordpress_en.url }}\nBeehiiv: Created as draft\nBuffer: LinkedIn + Twitter scheduled",
+        "options": {}
+      },
+      "id": "slack-success",
+      "name": "Slack Success Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [3050, 200]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {"main": [[{"node": "Insert to Topic Queue", "type": "main", "index": 0}]]},
+    "Insert to Topic Queue": {"main": [[{"node": "Research Agent", "type": "main", "index": 0}]]},
+    "Research Agent": {"main": [[{"node": "Parse Research Output", "type": "main", "index": 0}]]},
+    "Parse Research Output": {"main": [[{"node": "Writing Agent", "type": "main", "index": 0}]]},
+    "Writing Agent": {"main": [[{"node": "Parse Article Output", "type": "main", "index": 0}]]},
+    "Parse Article Output": {"main": [[{"node": "Platform Agent", "type": "main", "index": 0}]]},
+    "Platform Agent": {"main": [[{"node": "Save Article to DB", "type": "main", "index": 0}]]},
+    "Save Article to DB": {"main": [[{"node": "Send Telegram Approval Request", "type": "main", "index": 0}]]},
+    "Send Telegram Approval Request": {"main": [[{"node": "Wait for Approval (up to 60 min)", "type": "main", "index": 0}]]},
+    "Wait for Approval (up to 60 min)": {"main": [[{"node": "Check Approval Decision", "type": "main", "index": 0}]]},
+    "Check Approval Decision": {"main": [[{"node": "Approval Gate", "type": "main", "index": 0}]]},
+    "Approval Gate": {
+      "main": [
+        [{"node": "Publishing Agent", "type": "main", "index": 0}],
+        [{"node": "Slack Rejection Alert", "type": "main", "index": 0}]
+      ]
+    },
+    "Publishing Agent": {"main": [[{"node": "Tier 3: Repurposing Engine", "type": "main", "index": 0}]]},
+    "Tier 3: Repurposing Engine": {"main": [[{"node": "Slack Success Alert", "type": "main", "index": 0}]]}
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "measurement-weekly-report"
+  },
+  "staticData": null,
+  "tags": ["content-pipeline", "tier2", "automated"]
+}

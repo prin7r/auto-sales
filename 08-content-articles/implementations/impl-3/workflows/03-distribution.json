@@ -1,0 +1,123 @@
+{
+  "name": "03 - Multi-Platform Distribution",
+  "description": "Distributes all generated formats to their respective platforms in parallel.",
+  "nodes": [
+    {
+      "id": "distribute-webhook",
+      "name": "Distribution Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 400],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "repurpose-distribute",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "parallel-split",
+      "name": "Parallel Platform Split",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 400],
+      "parameters": {
+        "jsCode": "const {article_id} = $input.first().json;\nreturn [\n  {json: {article_id, task: 'buffer'}},\n  {json: {article_id, task: 'beehiiv'}},\n  {json: {article_id, task: 'medium'}},\n  {json: {article_id, task: 'telegram'}}\n];"
+      }
+    },
+    {
+      "id": "schedule-buffer",
+      "name": "Schedule LinkedIn + Twitter (Buffer)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [680, 200],
+      "parameters": {
+        "command": "docker exec content-repurpose-scripts python /app/buffer_scheduler.py --article-id {{$json.article_id}} --platform both"
+      }
+    },
+    {
+      "id": "publish-beehiiv",
+      "name": "Publish Newsletter Digest (Beehiiv)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [680, 350],
+      "parameters": {
+        "command": "docker exec content-repurpose-scripts python /app/beehiiv_publisher.py --article-id {{$json.article_id}} --status draft"
+      }
+    },
+    {
+      "id": "publish-medium",
+      "name": "Syndicate to Medium",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [680, 500],
+      "parameters": {
+        "command": "docker exec content-repurpose-scripts python /app/medium_syndicator.py --article-id {{$json.article_id}}"
+      }
+    },
+    {
+      "id": "send-telegram",
+      "name": "Send Telegram Teaser",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [680, 650],
+      "parameters": {
+        "command": "docker exec content-repurpose-postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -t -c \"SELECT content FROM repurposed_assets WHERE source_article_id={{$json.article_id}} AND format='telegram_teaser' LIMIT 1\" | python3 -c \"import sys; content=sys.stdin.read().strip(); print(content)\""
+      }
+    },
+    {
+      "id": "post-telegram-message",
+      "name": "Post to Telegram Channel",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [900, 650],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_CHANNEL_ID}}",
+        "text": "={{$json.stdout}}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "disable_web_page_preview": false
+        }
+      }
+    },
+    {
+      "id": "update-habr-queue",
+      "name": "Notify Habr Queue Ready",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [900, 200],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_EDITOR_CHAT_ID}}",
+        "text": "✍️ *Habr/VC.ru adaptation ready*\n\nArticle ID: {{$json.article_id}}\n\nCheck Airtable → Habr/VC.ru Queue for formatted content.\nEstimated posting time: 15 minutes per platform.",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    },
+    {
+      "id": "distribution-complete",
+      "name": "Distribution Complete Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1100, 400],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_EDITOR_CHAT_ID}}",
+        "text": "✅ *Distribution Complete*\n\nArticle ID: {{$json.article_id}}\n\n✅ LinkedIn + Twitter → scheduled via Buffer\n✅ Newsletter → Beehiiv draft created\n✅ Medium → draft created (publish manually)\n✅ Telegram → posted to channel\n✅ Habr/VC.ru → queue ready for manual posting\n\nTotal: 6+ assets distributed",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    }
+  ],
+  "connections": {
+    "Distribution Trigger": {"main": [[{"node": "Parallel Platform Split"}]]},
+    "Parallel Platform Split": {
+      "main": [[
+        {"node": "Schedule LinkedIn + Twitter (Buffer)"},
+        {"node": "Publish Newsletter Digest (Beehiiv)"},
+        {"node": "Syndicate to Medium"},
+        {"node": "Send Telegram Teaser"}
+      ]]
+    },
+    "Send Telegram Teaser": {"main": [[{"node": "Post to Telegram Channel"}]]},
+    "Schedule LinkedIn + Twitter (Buffer)": {"main": [[{"node": "Notify Habr Queue Ready"}]]},
+    "Notify Habr Queue Ready": {"main": [[{"node": "Distribution Complete Report"}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["repurposing", "distribution", "phase-3"]
+}

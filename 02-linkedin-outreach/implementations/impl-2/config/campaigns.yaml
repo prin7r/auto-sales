@@ -1,0 +1,132 @@
+# Expandi Campaign Configuration
+# Copy this into your Expandi dashboard settings
+# Three campaign types for different signal sources
+
+campaigns:
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Campaign A: Cold ICP Outreach
+  # Trigger: Manual lead import from LinkedIn search
+  # Audience: CMOs, VP Marketing, Head of Analytics — B2B SaaS, 50–500 employees
+  # ─────────────────────────────────────────────────────────────────────────────
+  cold_icp:
+    name: "Cold ICP — Analytics Decision Makers"
+    type: connection_sequence
+    safety:
+      max_connections_per_day: 15        # Start at 10 for first 2 weeks
+      working_hours_start: "08:00"
+      working_hours_end: "19:00"
+      weekend_mode: true                  # 50% volume on weekends
+      auto_limits: true                   # Expandi built-in LinkedIn limit detection
+
+    steps:
+      - step: 1
+        type: connection_request
+        delay_days: 0
+        ai_mode: true                     # Expandi AI enriches with their recent posts
+        note_template: |
+          Hi {first_name}, noticed you lead marketing at {company_name} —
+          curious if you're working with analytics to [specific challenge for their industry].
+          Would love to connect.
+        note_max_chars: 280
+
+      - step: 2
+        type: message
+        trigger: on_accept
+        delay_days: 1
+        template: |
+          Thanks for connecting {first_name}! We help {industry} marketing teams
+          turn scattered campaign data into clear ROI stories.
+          Happy to share what we've built for similar companies if useful.
+
+      - step: 3
+        type: message
+        delay_days: 5
+        template: |
+          Saw you're in {industry} — we analyzed 50 campaigns in this space last month.
+          The #1 issue was attribution lag. Writing it up as a quick framework —
+          want me to share?
+
+      - step: 4
+        type: message
+        delay_days: 10
+        template: |
+          Quick question {first_name} — is marketing performance reporting a pain point
+          your team is actively trying to fix?
+          Even a 15-min conversation could be useful.
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Campaign B: Signal-Triggered (Trigify → Expandi)
+  # Trigger: Job change (new CMO/VP Marketing in ICP company)
+  # Note: Compressed to 3 steps — signal is already warm
+  # ─────────────────────────────────────────────────────────────────────────────
+  signal_job_change:
+    name: "Signal: New Marketing Leader"
+    type: connection_sequence
+    source: trigify_webhook
+    safety:
+      max_connections_per_day: 5         # Separate daily budget for signals
+      working_hours_start: "09:00"
+      working_hours_end: "18:00"
+      weekend_mode: true
+
+    steps:
+      - step: 1
+        type: connection_request
+        delay_days: 0
+        ai_mode: false                    # Use fixed template — signal provides context
+        note_template: |
+          Hi {first_name}, congrats on the new role at {company_name}!
+          New marketing leaders often rebuild their analytics stack in the first 90 days.
+          If that's on your agenda, happy to share what's worked for similar transitions.
+        note_max_chars: 280
+
+      - step: 2
+        type: message
+        trigger: on_accept
+        delay_days: 1
+        template: |
+          Thanks for connecting! Most marketing leaders in the first 90 days at a new role
+          face the same challenge: too much data, no clear picture of what's working.
+          We help teams build that clarity fast. Worth a 15-min call?
+
+      - step: 3
+        type: message
+        delay_days: 6
+        template: |
+          One last thought {first_name} — we recently helped a {industry} company
+          cut their reporting time by 60% in 6 weeks.
+          If analytics reporting is on your agenda, happy to share how.
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Campaign C: Post Engagement
+  # Trigger: Person liked/commented on your post OR competitor analytics post
+  # Note: 2 follow-ups max — already contextual
+  # ─────────────────────────────────────────────────────────────────────────────
+  post_engagement:
+    name: "Signal: Post Engagement"
+    type: connection_sequence
+    source: trigify_webhook
+    safety:
+      max_connections_per_day: 5
+      working_hours_start: "09:00"
+      working_hours_end: "18:00"
+
+    steps:
+      - step: 1
+        type: connection_request
+        delay_days: 0
+        note_template: |
+          Hi {first_name}, saw you engaged with [topic] —
+          seems like a shared interest in marketing analytics.
+          We work with B2B marketing teams on exactly this. Would love to connect.
+        note_max_chars: 280
+
+      - step: 2
+        type: message
+        trigger: on_accept
+        delay_days: 1
+        template: |
+          Thanks for connecting! Given your interest in {topic},
+          thought you might find value in what we've built for B2B marketing teams
+          around campaign ROI and attribution. Happy to share — what's your current setup?

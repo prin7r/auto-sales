@@ -1,0 +1,66 @@
+{
+  "name": "WF-1: pSEO Keyword Discovery (Weekly)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "cron-weekly",
+      "name": "Monday 09:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/keyword_discovery.py --limit=200 2>&1"
+      },
+      "id": "run-discovery",
+      "name": "Run Keyword Discovery",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [240, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = $input.item.json.stdout || '';\nconst lines = output.split('\\n');\nconst savedLine = lines.find(l => l.includes('Saved'));\nconst savedCount = savedLine ? parseInt(savedLine.match(/\\d+/)?.[0] || '0') : 0;\nreturn [{ json: { output, savedCount, timestamp: new Date().toISOString() }}];"
+      },
+      "id": "parse-output",
+      "name": "Parse Discovery Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=📊 *pSEO Keyword Discovery Complete*\n{{ $json.savedCount }} new keywords added to queue\n_{{ $json.timestamp }}_"
+            }
+          ]
+        }
+      },
+      "id": "slack-notify",
+      "name": "Slack: Discovery Complete",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [680, 200]
+    }
+  ],
+  "connections": {
+    "Monday 09:00 UTC": {"main": [[{"node": "Run Keyword Discovery", "type": "main", "index": 0}]]},
+    "Run Keyword Discovery": {"main": [[{"node": "Parse Discovery Output", "type": "main", "index": 0}]]},
+    "Parse Discovery Output": {"main": [[{"node": "Slack: Discovery Complete", "type": "main", "index": 0}]]}
+  }
+}

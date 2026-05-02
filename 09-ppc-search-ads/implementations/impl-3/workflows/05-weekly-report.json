@@ -1,0 +1,85 @@
+{
+  "name": "05 - Weekly PPC Performance Report",
+  "description": "Friday 6pm: pull 7-day stats, build performance report, send to team via Telegram.",
+  "nodes": [
+    {
+      "id": "friday-cron",
+      "name": "Friday 6pm Moscow",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {
+        "triggerTimes": {
+          "item": [{"mode": "everyWeek", "hour": 15, "minute": 0, "weekday": 5}]
+        }
+      }
+    },
+    {
+      "id": "pull-weekly-stats",
+      "name": "Pull 7-Day Stats from DB",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "parameters": {
+        "command": "docker exec ppc-yandex-postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -t -c \"SELECT json_build_object('total_spend', SUM(cost), 'total_clicks', SUM(clicks), 'total_conversions', SUM(conversions), 'avg_cpa', ROUND(SUM(cost)/NULLIF(SUM(conversions),0), 0), 'avg_ctr', ROUND(AVG(ctr)*100, 2), 'campaigns_count', COUNT(DISTINCT campaign_id)) FROM campaign_stats WHERE date >= CURRENT_DATE - INTERVAL '7 days'\" | python3 -c \"import sys,json; d=sys.stdin.read().strip(); print(d)\""
+      }
+    },
+    {
+      "id": "pull-prev-week-stats",
+      "name": "Pull Previous Week Stats",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [460, 500],
+      "parameters": {
+        "command": "docker exec ppc-yandex-postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -t -c \"SELECT json_build_object('total_spend', SUM(cost), 'total_conversions', SUM(conversions), 'avg_cpa', ROUND(SUM(cost)/NULLIF(SUM(conversions),0), 0)) FROM campaign_stats WHERE date >= CURRENT_DATE - INTERVAL '14 days' AND date < CURRENT_DATE - INTERVAL '7 days'\" | python3 -c \"import sys; print(sys.stdin.read().strip())\""
+      }
+    },
+    {
+      "id": "pull-negatives-added",
+      "name": "Pull Negatives Added This Week",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [460, 700],
+      "parameters": {
+        "command": "docker exec ppc-yandex-postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -t -c \"SELECT COUNT(*) FROM negative_keywords WHERE action='added' AND created_at >= CURRENT_DATE - INTERVAL '7 days'\" | python3 -c \"import sys; print(sys.stdin.read().strip())\""
+      }
+    },
+    {
+      "id": "build-report",
+      "name": "Build Weekly Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 500],
+      "parameters": {
+        "jsCode": "const currentRaw = $('Pull 7-Day Stats from DB').first().json.stdout || '{}';\nconst prevRaw = $('Pull Previous Week Stats').first().json.stdout || '{}';\nconst negativesRaw = $('Pull Negatives Added This Week').first().json.stdout || '0';\n\nlet current = {};\nlet prev = {};\ntry {\n  current = JSON.parse(currentRaw.trim());\n  prev = JSON.parse(prevRaw.trim());\n} catch(e) {}\n\nconst negatives = parseInt(negativesRaw.trim()) || 0;\n\nconst spendDelta = prev.total_spend > 0\n  ? ((current.total_spend - prev.total_spend) / prev.total_spend * 100).toFixed(1)\n  : 'N/A';\nconst cpaDelta = prev.avg_cpa > 0 && current.avg_cpa > 0\n  ? ((current.avg_cpa - prev.avg_cpa) / prev.avg_cpa * 100).toFixed(1)\n  : 'N/A';\nconst convDelta = prev.total_conversions > 0\n  ? ((current.total_conversions - prev.total_conversions) / prev.total_conversions * 100).toFixed(1)\n  : 'N/A';\n\nconst spendEmoji = parseFloat(spendDelta) < 10 ? '✅' : '⚠️';\nconst cpaEmoji = parseFloat(cpaDelta) < 0 ? '✅' : (parseFloat(cpaDelta) < 15 ? '🔶' : '🚨');\nconst convEmoji = parseFloat(convDelta) > 0 ? '✅' : '⚠️';\n\nconst report = [\n  '📊 *Weekly PPC Report — Yandex.Direct*',\n  `📅 ${new Date().toLocaleDateString('ru-RU')}`,\n  '',\n  '*7-Day Performance:*',\n  `💸 Spend: ${(current.total_spend||0).toLocaleString('ru-RU')} ₽  ${spendEmoji} (${spendDelta}% vs prev week)`,\n  `🎯 Conversions: ${current.total_conversions||0}  ${convEmoji} (${convDelta}% vs prev)`,\n  `📈 Avg CPA: ${(current.avg_cpa||0).toLocaleString('ru-RU')} ₽  ${cpaEmoji} (${cpaDelta}% vs prev)`,\n  `🖱 Clicks: ${(current.total_clicks||0).toLocaleString('ru-RU')}`,\n  `📱 Avg CTR: ${current.avg_ctr||0}%`,\n  '',\n  `🚫 Negative keywords added this week: ${negatives}`,\n  '',\n  '---',\n  'Full details: Google Sheets → Daily Stats'\n].join('\\n');\n\nreturn [{json: {report}}];"
+      }
+    },
+    {
+      "id": "send-weekly-report",
+      "name": "Send Weekly Report to Team",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [900, 500],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_PPC_CHAT_ID}}",
+        "text": "={{$json.report}}",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    }
+  ],
+  "connections": {
+    "Friday 6pm Moscow": {
+      "main": [[
+        {"node": "Pull 7-Day Stats from DB"},
+        {"node": "Pull Previous Week Stats"},
+        {"node": "Pull Negatives Added This Week"}
+      ]]
+    },
+    "Pull 7-Day Stats from DB": {"main": [[{"node": "Build Weekly Report"}]]},
+    "Pull Previous Week Stats": {"main": [[{"node": "Build Weekly Report"}]]},
+    "Pull Negatives Added This Week": {"main": [[{"node": "Build Weekly Report"}]]},
+    "Build Weekly Report": {"main": [[{"node": "Send Weekly Report to Team"}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["ppc", "reporting", "yandex-direct"]
+}

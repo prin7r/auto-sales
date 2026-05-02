@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Партнёрская программа — Your Company</title>
+  <meta name="description" content="Зарабатывайте 15-20% с каждого привлечённого клиента. Мгновенные выплаты на карту через ЮKassa.">
+  <meta name="robots" content="noindex"> <!-- Private landing, don't index -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="container">
+      <div class="logo">Your Company</div>
+      <div class="header-tagline">Партнёрская программа</div>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <section class="hero">
+    <div class="container">
+      <h1 class="hero-title">
+        Зарабатывайте вместе с&nbsp;нами
+      </h1>
+      <p class="hero-subtitle">
+        Приводите клиентов — получайте <strong>15-20%</strong> от стоимости каждой сделки.
+        Выплата автоматически на карту через ЮКасса.
+      </p>
+
+      <!-- Benefits -->
+      <div class="benefits">
+        <div class="benefit">
+          <div class="benefit-icon">💰</div>
+          <div class="benefit-text">
+            <strong>15–20% комиссия</strong>
+            <span>от первого года сделки</span>
+          </div>
+        </div>
+        <div class="benefit">
+          <div class="benefit-icon">⚡</div>
+          <div class="benefit-text">
+            <strong>Автовыплата</strong>
+            <span>при закрытии сделки</span>
+          </div>
+        </div>
+        <div class="benefit">
+          <div class="benefit-icon">📲</div>
+          <div class="benefit-text">
+            <strong>Telegram-канал</strong>
+            <span>для партнёров + лидерборд</span>
+          </div>
+        </div>
+        <div class="benefit">
+          <div class="benefit-icon">🔗</div>
+          <div class="benefit-text">
+            <strong>QR-код</strong>
+            <span>для офлайн-мероприятий</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- How It Works -->
+  <section class="how-it-works">
+    <div class="container">
+      <h2>Как это работает</h2>
+      <div class="steps">
+        <div class="step">
+          <div class="step-number">1</div>
+          <div class="step-content">
+            <strong>Регистрируйтесь</strong>
+            <span>Заполните форму ниже — получите персональный реферальный код и QR-код</span>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-number">2</div>
+          <div class="step-content">
+            <strong>Рекомендуйте</strong>
+            <span>Делитесь ссылкой или QR-кодом с коллегами и партнёрами</span>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-number">3</div>
+          <div class="step-content">
+            <strong>Зарабатывайте</strong>
+            <span>При закрытии сделки получаете 15–20% автоматически на карту</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Signup Form -->
+  <section class="signup-section" id="join">
+    <div class="container">
+      <div class="form-card">
+        <h2>Стать партнёром</h2>
+        <p>Регистрация занимает 2 минуты. После заявки получите письмо с реферальным кодом и QR-кодом.</p>
+
+        <form id="signup-form">
+          <div class="form-group">
+            <label for="name">Имя и фамилия *</label>
+            <input type="text" id="name" name="name" required placeholder="Иван Петров" autocomplete="name">
+          </div>
+
+          <div class="form-group">
+            <label for="email">Email *</label>
+            <input type="email" id="email" name="email" required placeholder="ivan@company.ru" autocomplete="email">
+          </div>
+
+          <div class="form-group">
+            <label for="phone">Телефон</label>
+            <input type="tel" id="phone" name="phone" placeholder="+7 (999) 123-45-67" autocomplete="tel">
+          </div>
+
+          <div class="form-group">
+            <label for="company">Компания</label>
+            <input type="text" id="company" name="company" placeholder="ООО Ромашка" autocomplete="organization">
+          </div>
+
+          <div class="form-group">
+            <label for="city">Город</label>
+            <select id="city" name="city">
+              <option value="Москва">Москва</option>
+              <option value="Санкт-Петербург">Санкт-Петербург</option>
+              <option value="Екатеринбург">Екатеринбург</option>
+              <option value="Новосибирск">Новосибирск</option>
+              <option value="Казань">Казань</option>
+              <option value="Нижний Новгород">Нижний Новгород</option>
+              <option value="Ростов-на-Дону">Ростов-на-Дону</option>
+              <option value="Самара">Самара</option>
+              <option value="Краснодар">Краснодар</option>
+              <option value="Другой">Другой город</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="telegram">Telegram (для уведомлений)</label>
+            <input type="text" id="telegram" name="telegram" placeholder="@username" autocomplete="off">
+            <small>Вы получите уведомление о каждом новом реферале и выплате</small>
+          </div>
+
+          <!-- Honeypot field (hidden, for spam detection) -->
+          <div style="display:none" aria-hidden="true">
+            <input type="text" name="_trap" tabindex="-1" autocomplete="off">
+          </div>
+
+          <button type="submit" class="submit-btn" id="submit-btn">
+            <span id="btn-text">Зарегистрироваться</span>
+            <span id="btn-loading" style="display:none">Отправка...</span>
+          </button>
+        </form>
+
+        <!-- Success message (hidden by default) -->
+        <div id="success-message" style="display:none" class="success-message">
+          <div class="success-icon">✅</div>
+          <h3>Заявка принята!</h3>
+          <p>Проверьте email — мы отправили ваш персональный реферальный код и QR-код.</p>
+          <p>Если письмо не пришло в течение 5 минут, проверьте папку «Спам».</p>
+        </div>
+
+        <!-- Error message (hidden by default) -->
+        <div id="error-message" style="display:none" class="error-message">
+          <p>Произошла ошибка. Пожалуйста, попробуйте ещё раз или напишите нам: <a href="mailto:partners@yourcompany.ru">partners@yourcompany.ru</a></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="faq">
+    <div class="container">
+      <h2>Часто задаваемые вопросы</h2>
+      <div class="faq-list">
+        <details class="faq-item">
+          <summary>Когда происходит выплата?</summary>
+          <p>Выплата происходит автоматически при закрытии сделки с вашим рефералом. Деньги поступают на карту в течение 1-3 рабочих дней через ЮКасса.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Нужен ли договор?</summary>
+          <p>Для работы с нами необходимо подписать агентский договор. Мы пришлём его на email после регистрации. ИП и физические лица могут работать как самозанятые.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Есть ли минимальная сумма выплаты?</summary>
+          <p>Минимальная сумма выплаты — ₽100. При небольших сделках комиссии накапливаются и выплачиваются при достижении порога.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Как отслеживать своих рефералов?</summary>
+          <p>В Telegram-боте партнёрской программы вы можете узнать статистику командой /stats. Также каждый новый реферал = мгновенное Telegram-уведомление.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Срок действия реферальной ссылки?</summary>
+          <p>Реферальная ссылка хранится в браузере посетителя 90 дней. Если посетитель вернётся и оставит заявку в течение 90 дней — реферал засчитывается вам.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <p>Your Company &mdash; Партнёрская программа</p>
+      <p><a href="mailto:partners@yourcompany.ru">partners@yourcompany.ru</a></p>
+    </div>
+  </footer>
+
+  <script src="submit.js"></script>
+</body>
+</html>

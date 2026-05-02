@@ -1,0 +1,22 @@
+{
+  "name": "@engine/reply-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "googleapis": "^140.0.0",
+    "imap": "^0.8.19",
+    "mailparser": "^3.7.1",
+    "@engine/db": "workspace:*",
+    "@engine/ai-writer": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0",
+    "@types/node": "^22.0.0",
+    "@types/imap": "^0.8.40",
+    "@types/mailparser": "^3.4.4"
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "name": "03 - Telegram Escalation (Claude → Human Approval)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "telegram-escalation",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-escalation",
+      "name": "Webhook: Escalation Request",
+      "type": "n8n-nodes-base.webhook",
+      "position": [240, 300],
+      "notes": "Called by Claude agent via telegram_escalate tool. Payload: { prospect_name, situation, reply_text, ai_draft, confidence }"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "sendBody": true,
+        "bodyContentType": "json",
+        "jsonBody": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_ESCALATION_CHAT_ID }}\",\n  \"parse_mode\": \"HTML\",\n  \"text\": \"<b>🚨 Escalation Required</b>\\n\\n<b>Prospect:</b> {{ $json.body.prospect_name }} @ {{ $json.body.prospect_company || '' }}\\n<b>Situation:</b> {{ $json.body.situation }}\\n<b>Confidence:</b> {{ ($json.body.confidence * 100).toFixed(0) }}%\\n\\n<b>Their reply:</b>\\n<i>{{ ($json.body.reply_text || '').substring(0, 300) }}</i>\\n\\n<b>AI draft:</b>\\n<code>{{ ($json.body.ai_draft || 'No draft').substring(0, 400) }}</code>\\n\\nReply directly in LinkedIn.\"\n}"
+      },
+      "id": "send-telegram",
+      "name": "Send Telegram Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, escalated: true }) }}"
+      },
+      "id": "respond-ok",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Webhook: Escalation Request": { "main": [[{ "node": "Send Telegram Alert", "type": "main", "index": 0 }]] },
+    "Send Telegram Alert": { "main": [[{ "node": "Respond 200 OK", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["escalation", "telegram", "claude-agent"]
+}

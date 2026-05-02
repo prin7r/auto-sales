@@ -1,0 +1,369 @@
+{
+  "_comment": "amoCRM custom fields and pipeline configuration for affiliate program. Configure manually via amoCRM → Settings → Fields, or use amoCRM API.",
+  "_instructions": "1. Log in to amoCRM. 2. Go to Settings → Custom Fields. 3. Create fields for Contacts and Leads sections. 4. Note the field IDs returned and set them in .env.",
+
+  "contact_custom_fields": [
+    {
+      "name": "Партнёрский ID (FirstPromoter)",
+      "code": "AFFILIATE_ID",
+      "type": "text",
+      "sort": 100,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Unique affiliate ID from FirstPromoter platform",
+      "is_predefined": false
+    },
+    {
+      "name": "Реферальный код",
+      "code": "REF_CODE",
+      "type": "text",
+      "sort": 101,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Short referral code, e.g. ivan-petrov or RU-MSK-042"
+    },
+    {
+      "name": "Реферальная ссылка",
+      "code": "REF_LINK",
+      "type": "url",
+      "sort": 102,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Full referral URL for sharing"
+    },
+    {
+      "name": "Комиссия (%)",
+      "code": "COMMISSION_RATE",
+      "type": "numeric",
+      "sort": 103,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Current commission percentage rate"
+    },
+    {
+      "name": "Уровень партнёра",
+      "code": "PARTNER_TIER",
+      "type": "select",
+      "sort": 104,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": [
+        { "value": "Стандарт (20%)", "sort": 1 },
+        { "value": "Серебро (25%)", "sort": 2 },
+        { "value": "Золото (30%)", "sort": 3 }
+      ],
+      "description": "Partner tier for commission calculation"
+    },
+    {
+      "name": "Номер карты для выплат",
+      "code": "PAYOUT_CARD",
+      "type": "text",
+      "sort": 105,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Bank card number for YooKassa payouts (store only last 4 digits externally)"
+    },
+    {
+      "name": "Telegram ID (chat_id)",
+      "code": "TELEGRAM_CHAT_ID",
+      "type": "text",
+      "sort": 106,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Telegram chat_id for direct message notifications"
+    },
+    {
+      "name": "Telegram username",
+      "code": "TELEGRAM_USERNAME",
+      "type": "text",
+      "sort": 107,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Telegram username (@handle)"
+    },
+    {
+      "name": "Всего рефералов",
+      "code": "TOTAL_REFERRALS",
+      "type": "numeric",
+      "sort": 108,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Cumulative number of successful referrals"
+    },
+    {
+      "name": "Всего выплачено (руб)",
+      "code": "TOTAL_PAID_RUB",
+      "type": "numeric",
+      "sort": 109,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Total commissions paid out in RUB"
+    },
+    {
+      "name": "Дата вступления в программу",
+      "code": "JOINED_AT",
+      "type": "date",
+      "sort": 110,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Date affiliate joined the partner program"
+    },
+    {
+      "name": "Регион/Город",
+      "code": "REGION",
+      "type": "text",
+      "sort": 111,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Russian region or city for QR code tracking"
+    }
+  ],
+
+  "lead_custom_fields": [
+    {
+      "name": "Источник (партнёр ID)",
+      "code": "AFFILIATE_ID",
+      "type": "text",
+      "sort": 100,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "FirstPromoter affiliate ID who generated this lead"
+    },
+    {
+      "name": "Реферальный код",
+      "code": "REF_CODE_LEAD",
+      "type": "text",
+      "sort": 101,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Referral code that was used"
+    },
+    {
+      "name": "ID конверсии",
+      "code": "CONVERSION_ID",
+      "type": "text",
+      "sort": 102,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "FirstPromoter conversion event ID for deduplication"
+    },
+    {
+      "name": "Тип конверсии",
+      "code": "CONVERSION_TYPE",
+      "type": "select",
+      "sort": 103,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": [
+        { "value": "Регистрация (триал)", "sort": 1 },
+        { "value": "Платная конверсия", "sort": 2 },
+        { "value": "Апгрейд тарифа", "sort": 3 },
+        { "value": "Продление", "sort": 4 }
+      ]
+    },
+    {
+      "name": "Комиссия партнёра (руб)",
+      "code": "COMMISSION_RUB",
+      "type": "numeric",
+      "sort": 104,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": null,
+      "description": "Commission amount to be paid to affiliate"
+    },
+    {
+      "name": "Метод атрибуции",
+      "code": "ATTRIBUTION_METHOD",
+      "type": "select",
+      "sort": 105,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": [
+        { "value": "Прямая ссылка", "sort": 1 },
+        { "value": "Cookie", "sort": 2 },
+        { "value": "Email совпадение", "sort": 3 },
+        { "value": "Промокод", "sort": 4 },
+        { "value": "Fingerprint", "sort": 5 }
+      ]
+    },
+    {
+      "name": "Статус выплаты",
+      "code": "PAYOUT_STATUS",
+      "type": "select",
+      "sort": 106,
+      "required_statuses": [],
+      "is_api_only": false,
+      "enums": [
+        { "value": "Ожидание закрытия", "sort": 1 },
+        { "value": "Выплата одобрена", "sort": 2 },
+        { "value": "Выплата отправлена", "sort": 3 },
+        { "value": "Выплата завершена", "sort": 4 },
+        { "value": "Ошибка выплаты", "sort": 5 }
+      ]
+    }
+  ],
+
+  "tags": [
+    {
+      "name": "Партнер",
+      "color": "#2ECC71",
+      "description": "Contact is an active referral partner"
+    },
+    {
+      "name": "FirstPromoter",
+      "color": "#3498DB",
+      "description": "Tracked via FirstPromoter platform"
+    },
+    {
+      "name": "Реферал",
+      "color": "#9B59B6",
+      "description": "Lead was referred by a partner"
+    },
+    {
+      "name": "Партнер-Золото",
+      "color": "#F1C40F",
+      "description": "Gold tier affiliate (16+ referrals/month)"
+    },
+    {
+      "name": "Партнер-Серебро",
+      "color": "#BDC3C7",
+      "description": "Silver tier affiliate (6–15 referrals/month)"
+    }
+  ],
+
+  "pipelines": [
+    {
+      "name": "Партнерские лиды",
+      "sort": 100,
+      "is_main": false,
+      "statuses": [
+        {
+          "name": "Новый реферал",
+          "sort": 10,
+          "color": "#99CCFF",
+          "type": 0
+        },
+        {
+          "name": "Квалифицирован",
+          "sort": 20,
+          "color": "#FFCC66",
+          "type": 0
+        },
+        {
+          "name": "Демо назначено",
+          "sort": 30,
+          "color": "#FF9900",
+          "type": 0
+        },
+        {
+          "name": "Коммерческое предложение",
+          "sort": 40,
+          "color": "#FF6633",
+          "type": 0
+        },
+        {
+          "name": "Закрыт (успешно)",
+          "sort": 50,
+          "color": "#00CC00",
+          "type": 142
+        },
+        {
+          "name": "Закрыт (отказ)",
+          "sort": 60,
+          "color": "#FF0000",
+          "type": 143
+        }
+      ]
+    }
+  ],
+
+  "api_examples": {
+    "_comment": "amoCRM API examples for creating contacts and leads with custom fields",
+    "create_contact": {
+      "method": "POST",
+      "url": "https://{subdomain}.amocrm.ru/api/v4/contacts",
+      "headers": {
+        "Authorization": "Bearer {access_token}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "_embedded": {
+          "contacts": [
+            {
+              "name": "Иван Петров",
+              "custom_fields_values": [
+                {
+                  "field_id": "{AFFILIATE_ID_FIELD_ID}",
+                  "values": [{ "value": "fp_12345" }]
+                },
+                {
+                  "field_id": "{REF_CODE_FIELD_ID}",
+                  "values": [{ "value": "ivan-petrov" }]
+                },
+                {
+                  "field_code": "EMAIL",
+                  "values": [{ "value": "ivan@example.com", "enum_code": "WORK" }]
+                },
+                {
+                  "field_code": "PHONE",
+                  "values": [{ "value": "+79001234567", "enum_code": "WORK" }]
+                }
+              ],
+              "tags": [{ "name": "Партнер" }, { "name": "FirstPromoter" }]
+            }
+          ]
+        }
+      }
+    },
+    "create_lead": {
+      "method": "POST",
+      "url": "https://{subdomain}.amocrm.ru/api/v4/leads",
+      "body": {
+        "_embedded": {
+          "leads": [
+            {
+              "name": "Реферал: client@example.com от Иван Петров",
+              "price": 50000,
+              "status_id": "{NEW_REFERRAL_STATUS_ID}",
+              "pipeline_id": "{PARTNER_PIPELINE_ID}",
+              "custom_fields_values": [
+                {
+                  "field_id": "{AFFILIATE_ID_FIELD_ID}",
+                  "values": [{ "value": "fp_12345" }]
+                }
+              ],
+              "tags": [{ "name": "Реферал" }, { "name": "FirstPromoter" }],
+              "_embedded": {
+                "contacts": [
+                  {
+                    "name": "Клиент Реферал",
+                    "custom_fields_values": [
+                      {
+                        "field_code": "EMAIL",
+                        "values": [{ "value": "client@example.com", "enum_code": "WORK" }]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

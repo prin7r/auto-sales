@@ -1,0 +1,66 @@
+{
+  "description": "Airtable base schema for SEO Content Factory. Create these three tables in your Airtable base.",
+  "tables": [
+    {
+      "name": "Keywords Queue",
+      "fields": [
+        {"name": "Keyword", "type": "singleLineText"},
+        {"name": "Language", "type": "singleSelect", "options": ["ru", "en"]},
+        {"name": "Search Volume", "type": "number"},
+        {"name": "Difficulty", "type": "number"},
+        {"name": "CPC", "type": "currency"},
+        {"name": "Intent", "type": "singleSelect", "options": ["informational", "commercial", "transactional", "navigational"]},
+        {"name": "Cluster", "type": "singleLineText"},
+        {"name": "Priority", "type": "rating", "max": 10},
+        {"name": "Status", "type": "singleSelect", "options": ["queued", "brief_in_progress", "brief_ready", "content_generating", "pending_review", "approved", "rejected", "published", "skipped"]},
+        {"name": "Airtable Notes", "type": "multilineText"},
+        {"name": "Brief Record", "type": "linkedRecord", "linkedTable": "Content Briefs"},
+        {"name": "Created At", "type": "dateTime"}
+      ]
+    },
+    {
+      "name": "Content Briefs",
+      "fields": [
+        {"name": "Keyword", "type": "singleLineText"},
+        {"name": "Title Suggestion", "type": "singleLineText"},
+        {"name": "Meta Description", "type": "multilineText"},
+        {"name": "H2 Outline", "type": "multilineText", "description": "JSON array of H2 sections"},
+        {"name": "Semantic Terms", "type": "multilineText"},
+        {"name": "Competitor URLs", "type": "multilineText"},
+        {"name": "Word Count Target", "type": "number", "defaultValue": 2500},
+        {"name": "Schema Type", "type": "singleSelect", "options": ["Article", "HowTo", "FAQPage", "BlogPosting"]},
+        {"name": "GEO Hint", "type": "multilineText", "description": "Answer-first intro guidance"},
+        {"name": "Status", "type": "singleSelect", "options": ["pending", "ready", "in_use", "done"]},
+        {"name": "Keyword Record", "type": "linkedRecord", "linkedTable": "Keywords Queue"},
+        {"name": "Article Record", "type": "linkedRecord", "linkedTable": "Articles"},
+        {"name": "Created At", "type": "dateTime"}
+      ]
+    },
+    {
+      "name": "Articles",
+      "fields": [
+        {"name": "Keyword", "type": "singleLineText"},
+        {"name": "Title", "type": "singleLineText"},
+        {"name": "Slug", "type": "singleLineText"},
+        {"name": "Meta Title", "type": "singleLineText"},
+        {"name": "Meta Description", "type": "multilineText"},
+        {"name": "Language", "type": "singleSelect", "options": ["ru", "en"]},
+        {"name": "Word Count", "type": "number"},
+        {"name": "Status", "type": "singleSelect", "options": ["draft", "pending_review", "approved", "rejected", "published"]},
+        {"name": "WordPress URL", "type": "url"},
+        {"name": "WordPress Post ID", "type": "number"},
+        {"name": "Review Notes", "type": "multilineText"},
+        {"name": "Reviewed By", "type": "singleLineText"},
+        {"name": "Reviewed At", "type": "dateTime"},
+        {"name": "Published At", "type": "dateTime"},
+        {"name": "IndexNow Pinged", "type": "checkbox"},
+        {"name": "Yandex Submitted", "type": "checkbox"},
+        {"name": "Brief Record", "type": "linkedRecord", "linkedTable": "Content Briefs"},
+        {"name": "Monthly Sessions", "type": "number", "description": "Updated weekly from GA4"},
+        {"name": "Top Yandex Position", "type": "number"},
+        {"name": "Top Google Position", "type": "number"},
+        {"name": "Created At", "type": "dateTime"}
+      ]
+    }
+  ]
+}

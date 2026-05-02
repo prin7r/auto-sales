@@ -1,0 +1,59 @@
+# Search Atlas OTTO SEO — Configuration Reference
+# Apply these settings in Search Atlas → My OTTO → Location Settings
+# Documentation: https://searchatlas.com/features/otto-seo/
+
+otto:
+  # Automation scope — enable all for maximum coverage
+  automation:
+    posts: true                 # 2×/week GBP posts (Tue + Fri)
+    review_responses: true      # Auto-respond to all reviews
+    photo_uploads: true         # Upload photos to GBP
+    qa_responses: true          # Answer Questions & Answers
+
+  # Posting configuration
+  posting:
+    frequency: "2x_per_week"
+    schedule:
+      - day: tuesday
+        time: "10:00"
+      - day: friday
+        time: "10:00"
+    tone: "professional"
+    language: "en"
+
+  # Review response settings
+  reviews:
+    auto_respond_min_rating: 1    # OTTO handles all ratings (1-5)
+    response_tone: "professional, empathetic"
+    escalate_keywords:
+      - "lawsuit"
+      - "fraud"
+      - "scam"
+      - "police"
+
+  # Content topics for post generation
+  content_topics:
+    - "Marketing analytics ROI benchmarks"
+    - "Attribution modeling best practices"
+    - "Customer acquisition cost optimization"
+    - "Marketing funnel conversion rates"
+    - "Data-driven marketing frameworks"
+    - "Email marketing performance metrics"
+    - "PPC/CPC benchmark data"
+
+  # Business context (for AI content generation)
+  business_context:
+    name: "{{ BUSINESS_NAME }}"
+    category: "Marketing Analytics"
+    icp: "Marketing directors and CMOs at B2B companies"
+    value_prop: "Measure and optimize marketing ROI with data-driven analytics"
+    services:
+      - "Marketing attribution"
+      - "ROI tracking dashboards"
+      - "Campaign performance analytics"
+      - "Marketing mix modeling"
+
+# Notes:
+# - OTTO runs autonomously — review the first 3 posts manually
+# - Monitor OTTO activity weekly in Search Atlas dashboard
+# - Connect GBP via Search Atlas → Integrations → Google Business Profile

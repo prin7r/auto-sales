@@ -1,0 +1,76 @@
+{
+  "name": "V5 — Russian Distribution (WordPress RU webhook → VK + Telegram)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v5/wordpress-published",
+        "responseMode": "responseNode"
+      },
+      "id": "webhook-wp-published",
+      "name": "WordPress RU Published Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "position": [240, 300],
+      "notes": "Configure WordPress to call this endpoint on post publish. Install WP Webhooks plugin."
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json;\nconst postId = body.ID || body.post_id || '';\nconst title = body.post_title || body.title || '';\nconst permalink = body.post_url || body.permalink || body.url || '';\nconst content = body.post_content || body.content || '';\n\nreturn [{ json: {\n  post_id: postId,\n  title_ru: title,\n  body_ru: content.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim(),\n  wordpress_ru_url: permalink,\n  source: 'wordpress_webhook'\n}}];"
+      },
+      "id": "extract-post-data",
+      "name": "Extract Post Data",
+      "type": "n8n-nodes-base.code",
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "command": "=python3 /scripts/vk_publisher.py --article-file <(echo '{{ JSON.stringify($json) | replace(\"'\", \"'\\\"'\\\"'\") }}')"
+      },
+      "id": "post-vk",
+      "name": "Post to VK",
+      "type": "n8n-nodes-base.executeCommand",
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "command": "=python3 /scripts/telegram_channel.py --article-file <(echo '{{ JSON.stringify($json) | replace(\"'\", \"'\\\"'\\\"'\") }}')"
+      },
+      "id": "post-telegram",
+      "name": "Post to Telegram Channel",
+      "type": "n8n-nodes-base.executeCommand",
+      "position": [680, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const vkResult = JSON.parse($('Post to VK').first().json.stdout || '{}');\nconst tgResult = JSON.parse($('Post to Telegram Channel').first().json.stdout || '{}');\nreturn [{ json: { vk: vkResult, telegram: tgResult }}];"
+      },
+      "id": "merge-results",
+      "name": "Merge Results",
+      "type": "n8n-nodes-base.code",
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "respond-webhook",
+      "name": "Respond to WordPress",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [1120, 300]
+    }
+  ],
+  "connections": {
+    "WordPress RU Published Webhook": {"main": [[{"node": "Extract Post Data", "type": "main", "index": 0}]]},
+    "Extract Post Data": {
+      "main": [[
+        {"node": "Post to VK", "type": "main", "index": 0},
+        {"node": "Post to Telegram Channel", "type": "main", "index": 0}
+      ]]
+    },
+    "Post to VK": {"main": [[{"node": "Merge Results", "type": "main", "index": 0}]]},
+    "Post to Telegram Channel": {"main": [[{"node": "Merge Results", "type": "main", "index": 1}]]},
+    "Merge Results": {"main": [[{"node": "Respond to WordPress", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"}
+}

@@ -1,0 +1,20 @@
+WRITING INSTRUCTIONS — TIER 2 CLUSTER ARTICLE (English)
+
+STRUCTURE (mandatory):
+1. Hook (first 2 sentences): Open with the most surprising statistic or counterintuitive claim from research. Not a question.
+2. Problem framing (1 short paragraph): What specific problem does this article solve? Who has this problem?
+3. Main body (3-5 H2 sections):
+   - Each section = 1 clear argument/insight
+   - Each section has at least 1 specific statistic with source
+   - At least 1 section includes a named framework (3-5 steps with a memorable name)
+   - At least 1 section includes a real company example (named or described with industry+size)
+4. The contrarian take (1 H2): Challenge the standard advice in this space. This is the section readers share.
+5. Conclusion — Action Items: Exactly 5 numbered actions the reader can take this week. Specific, not aspirational.
+
+REQUIREMENTS:
+- First sentence of every H2 section must be standalone-quotable (pull quote worthy)
+- All statistics: include source name and year in parentheses, e.g. (Forrester, 2025)
+- SEO: Primary keyword appears in H1, first paragraph, and 1 H2. Secondary keywords in other H2s.
+- Internal linking placeholders: Use [LINK: topic] where you would link to a related article
+- Reading level: Flesch-Kincaid Grade 11-13 (professional B2B, not simplified)
+- No marketing clichés: "game-changer", "unlock", "leverage", "synergy", "holistic approach"

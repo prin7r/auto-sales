@@ -1,0 +1,145 @@
+{
+  "name": "WF-1: Partner Onboarding (Signup → amoCRM + QR + Telegram)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "partner-signup",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook: Partner Signup Form",
+      "type": "n8n-nodes-base.webhook",
+      "position": [200, 300],
+      "webhookId": "partner-signup"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate and normalize signup data\nconst body = $input.first().json.body || $input.first().json;\n\nconst name = (body.name || '').trim();\nconst email = (body.email || '').toLowerCase().trim();\nconst phone = (body.phone || '').trim();\nconst company = (body.company || '').trim();\nconst city = (body.city || 'Москва').trim();\nconst telegramHandle = (body.telegram || '').replace('@', '').trim();\n\n// Validate required fields\nif (!name || !email) {\n  throw new Error('Name and email are required');\n}\n\n// Email validation\nif (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {\n  throw new Error('Invalid email format');\n}\n\n// Generate ref code: RU-{CITY_CODE}-{random 3 digits}\nconst cityCode = city.substring(0, 3).toUpperCase()\n  .replace('МОС', 'MSK')\n  .replace('СПБ', 'SPB')\n  .replace('ЕКА', 'EKB')\n  .replace('НОВ', 'NSK');\nconst randomId = Math.floor(100 + Math.random() * 900);\nconst refCode = `RU-${cityCode}-${randomId}`;\n\nreturn [{\n  name,\n  email,\n  phone,\n  company,\n  city,\n  telegram_handle: telegramHandle,\n  ref_code: refCode,\n  referral_link: `${$env.COMPANY_WEBSITE || 'https://yourcompany.ru'}/?ref=${refCode}`,\n  signup_ip: $input.first().json.headers?.['x-forwarded-for'] || '',\n  timestamp: new Date().toISOString()\n}];"
+      },
+      "name": "Code: Validate + Generate Ref Code",
+      "type": "n8n-nodes-base.code",
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO partners (ref_code, name, email, phone, company, city, telegram_handle, status, commission_tier) VALUES ('{{ $json.ref_code }}', '{{ $json.name }}', '{{ $json.email }}', '{{ $json.phone }}', '{{ $json.company }}', '{{ $json.city }}', '{{ $json.telegram_handle }}', 'active', 'partner') ON CONFLICT (ref_code) DO NOTHING RETURNING id",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Insert Partner",
+      "type": "n8n-nodes-base.postgres",
+      "position": [640, 300],
+      "credentials": { "postgres": { "name": "PostgreSQL Referral" } }
+    },
+    {
+      "parameters": {
+        "url": "=https://{{ $env.AMOCRM_DOMAIN }}/api/v4/contacts",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": { "name": "Authorization", "value": "Bearer {{ $env.AMOCRM_ACCESS_TOKEN }}" },
+        "sendBody": true,
+        "bodyContentType": "json",
+        "jsonBody": "=[{\n  \"name\": \"{{ $('Code: Validate + Generate Ref Code').first().json.name }}\",\n  \"first_name\": \"{{ $('Code: Validate + Generate Ref Code').first().json.name.split(' ')[0] }}\",\n  \"custom_fields_values\": [\n    {\n      \"field_id\": {{ $env.AMOCRM_CONTACT_FIELD_REF_CODE }},\n      \"values\": [{\"value\": \"{{ $('Code: Validate + Generate Ref Code').first().json.ref_code }}\"}]\n    }\n  ],\n  \"_embedded\": {\n    \"tags\": [{\"name\": \"Партнёр\"}, {\"name\": \"{{ $('Code: Validate + Generate Ref Code').first().json.city }}\"}]\n  }\n}]"
+      },
+      "name": "amoCRM: Create Partner Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [860, 200]
+    },
+    {
+      "parameters": {
+        "url": "https://api.qrserver.com/v1/create-qr-code/",
+        "queryParameters": {
+          "parameters": [
+            { "name": "size", "value": "400x400" },
+            { "name": "format", "value": "png" },
+            { "name": "data", "value": "={{ $('Code: Validate + Generate Ref Code').first().json.referral_link }}" },
+            { "name": "margin", "value": "10" }
+          ]
+        },
+        "options": { "response": { "response": { "responseFormat": "file" } } }
+      },
+      "name": "QR API: Generate QR Code",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [860, 400]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE partners SET amocrm_contact_id = {{ $('amoCRM: Create Partner Contact').first().json._embedded?.contacts?.[0]?.id || 'NULL' }} WHERE ref_code = '{{ $('Code: Validate + Generate Ref Code').first().json.ref_code }}'",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Update amoCRM ID",
+      "type": "n8n-nodes-base.postgres",
+      "position": [1080, 200],
+      "credentials": { "postgres": { "name": "PostgreSQL Referral" } }
+    },
+    {
+      "parameters": {
+        "url": "https://api.resend.com/emails",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": { "name": "Authorization", "value": "Bearer {{ $env.RESEND_API_KEY }}" },
+        "sendBody": true,
+        "bodyContentType": "json",
+        "jsonBody": "={\n  \"from\": \"{{ $env.EMAIL_FROM_NAME }} <{{ $env.EMAIL_FROM }}>\",\n  \"to\": [\"{{ $('Code: Validate + Generate Ref Code').first().json.email }}\"],\n  \"subject\": \"Добро пожаловать в партнёрскую программу {{ $env.COMPANY_NAME }}!\",\n  \"html\": \"<h2>Привет, {{ $('Code: Validate + Generate Ref Code').first().json.name.split(' ')[0] }}!</h2><p>Ваш партнёрский код: <strong>{{ $('Code: Validate + Generate Ref Code').first().json.ref_code }}</strong></p><p>Ваша реферальная ссылка:<br><a href='{{ $('Code: Validate + Generate Ref Code').first().json.referral_link }}'>{{ $('Code: Validate + Generate Ref Code').first().json.referral_link }}</a></p><p>QR-код для офлайн материалов прикреплён к письму.</p><h3>Условия программы</h3><ul><li>Комиссия: 15% от первого года стоимости сделки</li><li>Выплата: автоматически после закрытия сделки</li><li>Способ выплаты: перевод на карту (ЮКасса)</li></ul><p>Команда {{ $env.COMPANY_NAME }}</p>\"\n}"
+      },
+      "name": "Email: Send Welcome",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1080, 400]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "🎉 *Новый партнёр зарегистрирован!*\n\nИмя: {{ $('Code: Validate + Generate Ref Code').first().json.name }}\nКомпания: {{ $('Code: Validate + Generate Ref Code').first().json.company || 'не указана' }}\nГород: {{ $('Code: Validate + Generate Ref Code').first().json.city }}\nEmail: {{ $('Code: Validate + Generate Ref Code').first().json.email }}\nТелеграм: {{ $('Code: Validate + Generate Ref Code').first().json.telegram_handle ? '@' + $('Code: Validate + Generate Ref Code').first().json.telegram_handle : 'не указан' }}\n\nРеф-код: `{{ $('Code: Validate + Generate Ref Code').first().json.ref_code }}`\nСсылка: {{ $('Code: Validate + Generate Ref Code').first().json.referral_link }}\n\namoCRM контакт создан ✓\nEmail отправлен ✓",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: Internal Alert",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1300, 300],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO partner_events (partner_id, event_type, event_data) SELECT id, 'onboarded', jsonb_build_object('ref_code', ref_code, 'city', city, 'company', company) FROM partners WHERE ref_code = '{{ $('Code: Validate + Generate Ref Code').first().json.ref_code }}'",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Log Onboarding Event",
+      "type": "n8n-nodes-base.postgres",
+      "position": [1300, 480],
+      "credentials": { "postgres": { "name": "PostgreSQL Referral" } }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"success\": true, \"ref_code\": \"{{ $('Code: Validate + Generate Ref Code').first().json.ref_code }}\", \"referral_link\": \"{{ $('Code: Validate + Generate Ref Code').first().json.referral_link }}\", \"message\": \"Добро пожаловать! Письмо с деталями отправлено на {{ $('Code: Validate + Generate Ref Code').first().json.email }}\" }"
+      },
+      "name": "Respond: Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [1520, 300]
+    }
+  ],
+  "connections": {
+    "Webhook: Partner Signup Form": { "main": [[{ "node": "Code: Validate + Generate Ref Code", "type": "main", "index": 0 }]] },
+    "Code: Validate + Generate Ref Code": { "main": [[{ "node": "PostgreSQL: Insert Partner", "type": "main", "index": 0 }]] },
+    "PostgreSQL: Insert Partner": {
+      "main": [
+        [
+          { "node": "amoCRM: Create Partner Contact", "type": "main", "index": 0 },
+          { "node": "QR API: Generate QR Code", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "amoCRM: Create Partner Contact": { "main": [[{ "node": "PostgreSQL: Update amoCRM ID", "type": "main", "index": 0 }]] },
+    "QR API: Generate QR Code": { "main": [[{ "node": "Email: Send Welcome", "type": "main", "index": 0 }]] },
+    "PostgreSQL: Update amoCRM ID": { "main": [[{ "node": "Telegram: Internal Alert", "type": "main", "index": 0 }]] },
+    "Email: Send Welcome": { "main": [[{ "node": "Telegram: Internal Alert", "type": "main", "index": 0 }]] },
+    "Telegram: Internal Alert": { "main": [[{ "node": "PostgreSQL: Log Onboarding Event", "type": "main", "index": 0 }]] },
+    "PostgreSQL: Log Onboarding Event": { "main": [[{ "node": "Respond: Success", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

@@ -1,0 +1,118 @@
+{
+  "name": "02 - Format Generation (All 8 Formats)",
+  "description": "Triggered after extraction. Generates all 8 content formats in parallel using Claude.",
+  "nodes": [
+    {
+      "id": "generate-webhook",
+      "name": "Format Generation Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "repurpose-generate",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "validate-article-id",
+      "name": "Validate Article ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst article_id = body.article_id;\nif (!article_id) throw new Error('Missing article_id');\nreturn [{json: {article_id, title: body.title || '', language: body.language || 'ru'}}];"
+      }
+    },
+    {
+      "id": "generate-all-formats",
+      "name": "Generate All 8 Formats",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [680, 300],
+      "parameters": {
+        "command": "docker exec content-repurpose-scripts python /app/format_generator.py --article-id {{$json.article_id}} --formats all"
+      }
+    },
+    {
+      "id": "parse-generation-result",
+      "name": "Parse Generation Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '{}';\nconst result = JSON.parse(stdout.trim().split('\\n').pop() || '{}');\nif (result.status !== 'complete') throw new Error('Format generation failed: ' + JSON.stringify(result));\nreturn [{json: result}];"
+      }
+    },
+    {
+      "id": "update-airtable-status",
+      "name": "Update Airtable: formats generated",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [1120, 300],
+      "parameters": {
+        "operation": "update",
+        "table": "Repurposing Log",
+        "filterByFormula": "AND({DB Article ID}={{$json.article_id}})",
+        "fields": {
+          "Repurposing Status": "in_progress",
+          "Total Assets Generated": "={{$json.total_assets}}",
+          "LinkedIn Post": "pending",
+          "Twitter Thread": "pending",
+          "Newsletter": "pending",
+          "Medium": "pending",
+          "Telegram": "pending",
+          "Habr Queue": "ready",
+          "VC.ru Queue": "ready"
+        }
+      }
+    },
+    {
+      "id": "trigger-distribution",
+      "name": "Trigger Distribution Pipeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1340, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.N8N_WEBHOOK_BASE_URL}}/webhook/repurpose-distribute",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "article_id": "={{$json.article_id}}",
+          "formats_generated": "={{$json.formats_generated}}"
+        }
+      }
+    },
+    {
+      "id": "update-habr-airtable",
+      "name": "Create Habr/VC.ru Queue Rows",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [1560, 300],
+      "parameters": {
+        "operation": "create",
+        "table": "Habr/VC.ru Queue",
+        "fields": {
+          "Platform": "habr",
+          "Status": "ready",
+          "Ready Since": "={{new Date().toISOString()}}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Format Generation Trigger": {"main": [[{"node": "Validate Article ID"}]]},
+    "Validate Article ID": {"main": [[{"node": "Generate All 8 Formats"}]]},
+    "Generate All 8 Formats": {"main": [[{"node": "Parse Generation Result"}]]},
+    "Parse Generation Result": {
+      "main": [[
+        {"node": "Update Airtable: formats generated"},
+        {"node": "Trigger Distribution Pipeline"},
+        {"node": "Create Habr/VC.ru Queue Rows"}
+      ]]
+    }
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["repurposing", "format-generation", "phase-2"]
+}

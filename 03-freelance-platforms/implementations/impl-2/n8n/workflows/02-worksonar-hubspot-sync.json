@@ -1,0 +1,208 @@
+{
+  "name": "02 — WorkSonar Telegram Bot → Score → HubSpot",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message"],
+        "additionalFields": {}
+      },
+      "id": "telegram-trigger",
+      "name": "Telegram Bot Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300],
+      "notes": "Receives forwarded messages from WorkSonar Telegram bot. WorkSonar sends job alerts to a Telegram channel/chat. Forward those to this bot or set up WorkSonar to send directly to this bot's chat."
+    },
+    {
+      "parameters": {
+        "jsCode": "// WorkSonar sends job alerts via Telegram in a specific format\n// Parse the message text to extract job details\n\nconst msg = $input.first().json.message;\nif (!msg || !msg.text) return [];\n\nconst text = msg.text;\n\n// WorkSonar format example:\n// 🔥 Новый заказ [95%]\n// 📌 Разработка аналитического дашборда\n// 💰 Бюджет: 50 000 руб.\n// 🏷 Платформа: FL.ru\n// 🔗 https://fl.ru/projects/123456\n//\n// Extract fields using regex patterns\n\nconst scoreMatch = text.match(/(\\d+)%/);\nconst titleMatch = text.match(/📌\\s*(.+)/) || text.match(/Название:\\s*(.+)/);\nconst budgetMatch = text.match(/[💰Бюджет:]+\\s*([\\d\\s,\\.]+(?:руб|\\$|USD|RUB)?)/);\nconst platformMatch = text.match(/[🏷Платформа:]+\\s*(.+)/);\nconst urlMatch = text.match(/(https?:\\/\\/[^\\s]+)/);\n\n// Also handle plain forwarded messages from WorkSonar channel\nconst lines = text.split('\\n').map(l => l.trim()).filter(Boolean);\n\nconst job = {\n  platform: (platformMatch?.[1] || 'kwork').toLowerCase().replace('.ru', '').trim(),\n  source: 'worksonar',\n  external_id: urlMatch?.[1]?.split('/').pop() || Date.now().toString(),\n  title: titleMatch?.[1]?.trim() || lines[1] || lines[0] || 'Unnamed job',\n  description: text,\n  budget_type: 'fixed',\n  budget_currency: 'RUB',\n  ai_match_score: parseInt(scoreMatch?.[1] || '0'),  // WorkSonar's own AI score 0-100\n  url: urlMatch?.[1] || '',\n  raw_telegram_text: text,\n  chat_id: msg.chat?.id,\n  message_id: msg.message_id\n};\n\n// Parse budget (Russian format: \"50 000 руб.\" or \"50000\")\nconst budgetStr = budgetMatch?.[1] || '';\nconst budgetNum = parseFloat(budgetStr.replace(/[^\\d.]/g, ''));\nif (budgetNum) {\n  job.budget_min = budgetNum;\n  job.budget_max = budgetNum;\n}\n\nreturn [{ json: job }];"
+      },
+      "id": "parse-worksonar-msg",
+      "name": "Parse WorkSonar Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "id": "is-worksonar-alert",
+              "leftValue": "={{ $json.url }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty" }
+            },
+            {
+              "id": "match-score-threshold",
+              "leftValue": "={{ $json.ai_match_score }}",
+              "rightValue": 60,
+              "operator": { "type": "number", "operation": "gte" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "filter-valid",
+      "name": "Valid Job & Score ≥60%?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.OPENROUTER_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"{{ $env.OPENROUTER_SCORING_MODEL }}\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Ты оцениваешь заявки с русских фриланс-платформ для B2B-компании маркетинговой аналитики. Компания предоставляет: аналитику маркетинга, BI-дашборды, модели атрибуции, отчёты по ROI. Средний чек: 50,000–500,000 руб. Дай оценку от 1 до 10. Отвечай JSON: {\\\"score\\\": <1-10>, \\\"rationale\\\": \\\"<2 предложения>\\\", \\\"fit\\\": \\\"<high|medium|low>\\\"}\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Оцени заявку:\\n\\nНазвание: {{ $json.title }}\\n\\nТекст: {{ $json.raw_telegram_text.substring(0, 1000) }}\\n\\nБюджет: {{ $json.budget_min }} {{ $json.budget_currency }}\\nПлатформа: {{ $json.platform }}\\nScore WorkSonar: {{ $json.ai_match_score }}%\"\n    }\n  ],\n  \"response_format\": {\"type\": \"json_object\"}\n}"
+      },
+      "id": "ai-scoring-ru",
+      "name": "AI Scoring RU (Claude Haiku)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst content = response.choices?.[0]?.message?.content || '{}';\nlet scoring;\ntry {\n  scoring = JSON.parse(content);\n} catch (e) {\n  scoring = { score: 0, rationale: 'Ошибка разбора', fit: 'low' };\n}\n\nconst job = $node['Parse WorkSonar Message'].json;\nreturn [{ json: { ...job, ai_score: scoring.score, ai_rationale: scoring.rationale, ai_fit: scoring.fit } }];"
+      },
+      "id": "parse-ru-score",
+      "name": "Parse RU Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "id": "score-min",
+              "leftValue": "={{ $json.ai_score }}",
+              "rightValue": "={{ parseInt($env.JOB_SCORE_MIN_NOTIFY || '7') }}",
+              "operator": { "type": "number", "operation": "gte" }
+            }
+          ]
+        }
+      },
+      "id": "score-gate-ru",
+      "name": "Score ≥ Threshold?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1300, 200]
+    },
+    {
+      "parameters": {
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.OPENROUTER_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"{{ $env.OPENROUTER_PROPOSAL_MODEL }}\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Ты пишешь отклики для B2B-компании маркетинговой аналитики на российских фриланс-платформах. Компания: {{ $env.COMPANY_NAME }}. Услуги: {{ $env.COMPANY_SERVICES }}. Кейсы: {{ $env.COMPANY_CASE_STUDIES }}. Пиши убедительный, персонализированный отклик 150-250 слов. Начни с конкретного инсайта о проблеме клиента. Покажи релевантный опыт. Заверши чётким CTA. НЕ используй шаблонные фразы.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Напиши отклик на заявку:\\n\\n{{ $json.raw_telegram_text }}\\n\\nАнализ: {{ $json.ai_rationale }}\"\n    }\n  ]\n}"
+      },
+      "id": "generate-ru-proposal",
+      "name": "Generate RU Proposal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1550, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "const proposalResp = $input.first().json;\nconst proposal = proposalResp.choices?.[0]?.message?.content || 'Ошибка генерации отклика';\nconst job = $node['Parse RU Score'].json;\n\nconst platformEmoji = {\n  'kwork': '🎯',\n  'fl': '🇷🇺',\n  'freelance': '📋',\n  'profi': '⚡',\n}[job.platform] || '📌';\n\nconst scoreEmoji = job.ai_score >= 9 ? '💎' : job.ai_score >= 7 ? '✅' : '⚠️';\n\nconst message = [\n  `${scoreEmoji} *Новая заявка — ${platformEmoji} ${job.platform.toUpperCase()}*`,\n  ``,\n  `*${job.title.substring(0, 80)}*`,\n  ``,\n  `📊 Наш скор: ${job.ai_score}/10 | WorkSonar match: ${job.ai_match_score}%`,\n  `💰 Бюджет: ${job.budget_min?.toLocaleString('ru')} ${job.budget_currency}`,\n  ``,\n  `📝 *Анализ:* ${job.ai_rationale}`,\n  ``,\n  `💬 *Черновик отклика:*`,\n  ``,\n  proposal.substring(0, 1200),\n  ``,\n  `🔗 [Открыть заявку](${job.url})`\n].join('\\n');\n\nreturn [{ json: { ...job, proposal_draft: proposal, telegram_message: message } }];"
+      },
+      "id": "build-ru-message",
+      "name": "Build RU Telegram Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1750, 100]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.telegram_message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "reply_markup": "={\"inline_keyboard\": [[{\"text\": \"✅ Откликнуться\", \"callback_data\": \"approve_ru_{{ $json.external_id }}\"}, {\"text\": \"✏️ Изменить\", \"callback_data\": \"edit_ru_{{ $json.external_id }}\"}, {\"text\": \"❌ Пропустить\", \"callback_data\": \"skip_ru_{{ $json.external_id }}\"}]]}"
+        }
+      },
+      "id": "send-ru-telegram",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1950, 100]
+    },
+    {
+      "parameters": {
+        "url": "https://api.hubapi.com/crm/v3/objects/deals",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.HUBSPOT_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"properties\": {\n    \"dealname\": \"[{{ $json.platform.toUpperCase() }}] {{ $json.title.substring(0, 80) }}\",\n    \"pipeline\": \"{{ $env.HUBSPOT_PIPELINE_ID }}\",\n    \"dealstage\": \"{{ $env.HUBSPOT_STAGE_NEW_LEAD }}\",\n    \"amount\": {{ ($json.budget_min || 0) / 90 }},\n    \"description\": \"Platform: {{ $json.platform }}\\nWorkSonar Match: {{ $json.ai_match_score }}%\\nAI Score: {{ $json.ai_score }}/10\\nURL: {{ $json.url }}\\n\\nAnalysis: {{ $json.ai_rationale }}\",\n    \"hs_deal_source\": \"OTHER\",\n    \"hs_deal_source_detail_1\": \"WorkSonar/RU Auto-Monitor\"\n  }\n}"
+      },
+      "id": "create-ru-hubspot-deal",
+      "name": "Create HubSpot Deal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2150, 100]
+    }
+  ],
+  "connections": {
+    "Telegram Bot Trigger": {
+      "main": [[ { "node": "Parse WorkSonar Message", "type": "main", "index": 0 } ]]
+    },
+    "Parse WorkSonar Message": {
+      "main": [[ { "node": "Valid Job & Score ≥60%?", "type": "main", "index": 0 } ]]
+    },
+    "Valid Job & Score ≥60%?": {
+      "main": [
+        [ { "node": "AI Scoring RU (Claude Haiku)", "type": "main", "index": 0 } ],
+        []
+      ]
+    },
+    "AI Scoring RU (Claude Haiku)": {
+      "main": [[ { "node": "Parse RU Score", "type": "main", "index": 0 } ]]
+    },
+    "Parse RU Score": {
+      "main": [[ { "node": "Score ≥ Threshold?", "type": "main", "index": 0 } ]]
+    },
+    "Score ≥ Threshold?": {
+      "main": [
+        [ { "node": "Generate RU Proposal", "type": "main", "index": 0 } ],
+        []
+      ]
+    },
+    "Generate RU Proposal": {
+      "main": [[ { "node": "Build RU Telegram Message", "type": "main", "index": 0 } ]]
+    },
+    "Build RU Telegram Message": {
+      "main": [[ { "node": "Send to Telegram", "type": "main", "index": 0 } ]]
+    },
+    "Send to Telegram": {
+      "main": [[ { "node": "Create HubSpot Deal", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "description": "Receives WorkSonar Telegram alerts for Russian freelance platforms (Kwork, FL.ru, Freelance.ru, Profi.ru). Applies secondary AI scoring and generates Russian-language proposals. Creates HubSpot deals for pipeline tracking."
+  }
+}

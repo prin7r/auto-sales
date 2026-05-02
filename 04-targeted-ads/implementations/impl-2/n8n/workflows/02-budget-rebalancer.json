@@ -1,0 +1,166 @@
+{
+  "name": "02 — Budget Rebalancer (ROAS-based)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "30 */6 * * *" }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Every 6h + 30min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300],
+      "notes": "Runs 30 min after metrics collector to use fresh data"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.PYTHON_API_URL }}/metrics/summary?days=7",
+        "options": { "timeout": 30000 }
+      },
+      "id": "fetch-7day-metrics",
+      "name": "Fetch 7-Day Metrics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300],
+      "notes": "7-day window gives enough data for meaningful ROAS comparison"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst google_roas = data.google?.roas || 0;\nconst meta_roas = data.meta?.roas || 0;\n\n// Get campaign IDs from env\nconst google_campaign_id = $env.GOOGLE_ADS_PMAX_CAMPAIGN_ID || 'not_configured';\nconst meta_campaign_id = $env.META_ADVANTAGE_CAMPAIGN_ID || 'not_configured';\n\n// Current budgets (fetch from API in production, hardcode for simplicity here)\n// In production: add an API call to get current budgets\nconst google_budget = parseFloat($env.GOOGLE_DAILY_BUDGET_USD || '100');\nconst meta_budget = parseFloat($env.META_DAILY_BUDGET_USD || '100');\n\nreturn [{ json: {\n  google_roas,\n  meta_roas,\n  google_campaign_id,\n  meta_campaign_id,\n  google_current_budget_usd: google_budget,\n  meta_current_budget_usd: meta_budget,\n  dry_run: false,\n  // For logging\n  raw_metrics: data,\n} }];"
+      },
+      "id": "prepare-rebalance-payload",
+      "name": "Prepare Rebalance Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.PYTHON_API_URL }}/budget/rebalance",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "call-rebalance-api",
+      "name": "Call Budget Rebalance API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "id": "needs-human",
+              "leftValue": "={{ $json.needs_human_confirmation }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ]
+        }
+      },
+      "id": "check-human-needed",
+      "name": "Needs Human Confirmation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=⚠️ *Budget Rebalancing — HUMAN CONFIRMATION REQUIRED*\n\n{{ $json.message }}\n\n📊 Google ROAS (7d): {{ $node['Prepare Rebalance Payload'].json.google_roas }}\n📊 Meta ROAS (7d): {{ $node['Prepare Rebalance Payload'].json.meta_roas }}\n\nRequested shift: {{ $json.shift_pct }}% = ${{ $json.shift_amount_usd }}\n\nApprove: /approve_budget_shift\nDecline: /decline_budget_shift",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "alert-human-needed",
+      "name": "Alert: Human Approval Required",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1300, 150]
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $input.first().json;\nconst googleRoas = $node['Prepare Rebalance Payload'].json.google_roas;\nconst metaRoas = $node['Prepare Rebalance Payload'].json.meta_roas;\n\nconst actionEmoji = {\n  'shift_to_google': '➡️',\n  'shift_to_meta': '⬅️',\n  'maintain': '⚖️',\n  'no_change': '✅',\n}[result.action] || '📊';\n\nconst msg = [\n  `${actionEmoji} *Budget Rebalancer — ${new Date().toISOString().split('T')[0]}*`,\n  ``,\n  `📊 Google ROAS (7d): *${googleRoas.toFixed(2)}*`,\n  `📊 Meta ROAS (7d): *${metaRoas.toFixed(2)}*`,\n  ``,\n  `🔄 Action: *${result.action}*`,\n  result.shift_amount_usd > 0 ? `💰 Shifted: $${result.shift_amount_usd} (${result.shift_pct}%)` : '',\n  ``,\n  `📝 ${result.message}`,\n].filter(Boolean).join('\\n');\n\nreturn [{ json: { telegram_message: msg, ...result } }];"
+      },
+      "id": "build-rebalance-report",
+      "name": "Build Rebalance Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, 400]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.telegram_message }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "send-rebalance-report",
+      "name": "Send Rebalance Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1500, 400]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "={{ $env.GOOGLE_SHEETS_DOC_ID }}",
+        "sheetName": "budget_changes",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "action": "={{ $json.action }}",
+            "direction": "={{ $json.direction || 'none' }}",
+            "shift_pct": "={{ $json.shift_pct || 0 }}",
+            "shift_amount_usd": "={{ $json.shift_amount_usd || 0 }}",
+            "google_roas": "={{ $node['Prepare Rebalance Payload'].json.google_roas }}",
+            "meta_roas": "={{ $node['Prepare Rebalance Payload'].json.meta_roas }}",
+            "message": "={{ $json.message }}"
+          }
+        }
+      },
+      "id": "log-budget-change",
+      "name": "Log Budget Change",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1700, 400]
+    }
+  ],
+  "connections": {
+    "Every 6h + 30min": {
+      "main": [[ { "node": "Fetch 7-Day Metrics", "type": "main", "index": 0 } ]]
+    },
+    "Fetch 7-Day Metrics": {
+      "main": [[ { "node": "Prepare Rebalance Payload", "type": "main", "index": 0 } ]]
+    },
+    "Prepare Rebalance Payload": {
+      "main": [[ { "node": "Call Budget Rebalance API", "type": "main", "index": 0 } ]]
+    },
+    "Call Budget Rebalance API": {
+      "main": [[ { "node": "Needs Human Confirmation?", "type": "main", "index": 0 } ]]
+    },
+    "Needs Human Confirmation?": {
+      "main": [
+        [ { "node": "Alert: Human Approval Required", "type": "main", "index": 0 } ],
+        [ { "node": "Build Rebalance Report", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Build Rebalance Report": {
+      "main": [[ { "node": "Send Rebalance Report", "type": "main", "index": 0 } ]]
+    },
+    "Send Rebalance Report": {
+      "main": [[ { "node": "Log Budget Change", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "description": "ROAS-based cross-platform budget rebalancer. Fetches 7-day ROAS for Google and Meta. If imbalance detected: calls Python API to shift budgets. Sends Telegram report. Logs all changes to Google Sheets. Requires human confirmation for shifts >30%."
+  }
+}

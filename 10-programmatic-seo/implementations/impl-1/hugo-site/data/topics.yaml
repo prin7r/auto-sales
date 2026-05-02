@@ -1,0 +1,137 @@
+# 50 analytics topics for programmatic SEO cross-product
+# Format: id | name_ru | name_en | slug | search_intent | keyword_pattern
+topics:
+  - id: marketing-roi
+    name_ru: "ROI маркетинга"
+    name_en: "Marketing ROI"
+    slug: roi-marketinga
+    search_intent: informational
+    keyword_pattern: "ROI маркетинга {industry}"
+    avg_search_volume_ru: 320
+    kd_yandex: 28
+
+  - id: cac
+    name_ru: "Стоимость привлечения клиента"
+    name_en: "Customer Acquisition Cost"
+    slug: stoimost-privlecheniya-klienta
+    search_intent: informational
+    keyword_pattern: "стоимость привлечения клиента {industry}"
+    avg_search_volume_ru: 180
+    kd_yandex: 22
+
+  - id: ltv
+    name_ru: "Жизненная ценность клиента"
+    name_en: "Customer Lifetime Value"
+    slug: zhiznennaya-tsennost-klienta
+    search_intent: informational
+    keyword_pattern: "LTV клиента {industry}"
+    avg_search_volume_ru: 210
+    kd_yandex: 25
+
+  - id: conversion-rate
+    name_ru: "Конверсия сайта"
+    name_en: "Website Conversion Rate"
+    slug: konversiya-sayta
+    search_intent: informational
+    keyword_pattern: "средняя конверсия сайта {industry}"
+    avg_search_volume_ru: 450
+    kd_yandex: 35
+
+  - id: email-marketing-metrics
+    name_ru: "Метрики email-маркетинга"
+    name_en: "Email Marketing Metrics"
+    slug: metriki-email-marketinga
+    search_intent: informational
+    keyword_pattern: "email маркетинг метрики {industry}"
+    avg_search_volume_ru: 150
+    kd_yandex: 20
+
+  - id: context-ads-cpm
+    name_ru: "CPM контекстной рекламы"
+    name_en: "Contextual Ads CPM"
+    slug: cpm-kontekstnoy-reklamy
+    search_intent: commercial
+    keyword_pattern: "CPM Яндекс.Директ {industry}"
+    avg_search_volume_ru: 280
+    kd_yandex: 30
+
+  - id: social-media-reach
+    name_ru: "Охват в социальных сетях"
+    name_en: "Social Media Reach"
+    slug: okhvat-sotsialnye-seti
+    search_intent: informational
+    keyword_pattern: "охват соцсети {industry}"
+    avg_search_volume_ru: 120
+    kd_yandex: 18
+
+  - id: seo-traffic-benchmark
+    name_ru: "Бенчмарк органического трафика"
+    name_en: "SEO Traffic Benchmark"
+    slug: benchmark-organicheskogo-trafika
+    search_intent: informational
+    keyword_pattern: "органический трафик {industry} среднее"
+    avg_search_volume_ru: 95
+    kd_yandex: 15
+
+  - id: marketing-budget-percent
+    name_ru: "Доля маркетинга в бюджете"
+    name_en: "Marketing Budget Percentage"
+    slug: dolya-marketinga-byudzhet
+    search_intent: informational
+    keyword_pattern: "маркетинговый бюджет процент {industry}"
+    avg_search_volume_ru: 160
+    kd_yandex: 24
+
+  - id: churn-rate
+    name_ru: "Отток клиентов"
+    name_en: "Customer Churn Rate"
+    slug: ottok-klientov
+    search_intent: informational
+    keyword_pattern: "отток клиентов {industry} норма"
+    avg_search_volume_ru: 240
+    kd_yandex: 27
+
+  - id: nps-benchmark
+    name_ru: "Индекс потребительской лояльности NPS"
+    name_en: "NPS Benchmark"
+    slug: nps-benchmark
+    search_intent: informational
+    keyword_pattern: "NPS {industry} среднее значение"
+    avg_search_volume_ru: 310
+    kd_yandex: 32
+
+  - id: content-marketing-roi
+    name_ru: "ROI контент-маркетинга"
+    name_en: "Content Marketing ROI"
+    slug: roi-kontent-marketinga
+    search_intent: informational
+    keyword_pattern: "контент маркетинг ROI {industry}"
+    avg_search_volume_ru: 130
+    kd_yandex: 22
+
+  - id: cpc-direct
+    name_ru: "CPC в Яндекс.Директ"
+    name_en: "CPC in Yandex Direct"
+    slug: cpc-yandeks-direkt
+    search_intent: commercial
+    keyword_pattern: "CPC Директ {industry} {city}"
+    avg_search_volume_ru: 200
+    kd_yandex: 28
+
+  - id: lead-gen-cost
+    name_ru: "Стоимость лида"
+    name_en: "Lead Generation Cost"
+    slug: stoimost-lida
+    search_intent: commercial
+    keyword_pattern: "стоимость лида {industry} {city}"
+    avg_search_volume_ru: 370
+    kd_yandex: 38
+
+  - id: attribution-models
+    name_ru: "Модели атрибуции"
+    name_en: "Attribution Models"
+    slug: modeli-atributsii
+    search_intent: informational
+    keyword_pattern: "модели атрибуции {industry}"
+    avg_search_volume_ru: 85
+    kd_yandex: 18

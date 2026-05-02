@@ -1,0 +1,90 @@
+{
+  "name": "WF-3: Review Monitor + Auto-Responder (Daily)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "cron-daily-review",
+      "name": "Daily 08:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/review_responder.py 2>&1"
+      },
+      "id": "run-review-responder",
+      "name": "Run Review Responder",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [240, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = $input.item.json.stdout || '';\nlet stats = {};\ntry {\n  const jsonMatch = output.match(/\\{[\\s\\S]*\\}/);\n  if (jsonMatch) stats = JSON.parse(jsonMatch[0]);\n} catch(e) {}\nreturn [{ json: { ...stats, output }}];"
+      },
+      "id": "parse-review-output",
+      "name": "Parse Review Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.new_reviews }}",
+              "operation": "larger",
+              "value2": 0
+            }
+          ]
+        }
+      },
+      "id": "any-new-reviews",
+      "name": "Any New Reviews?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=📝 *Reviews Processed*\nNew: {{ $json.new_reviews }} | Auto-responded: {{ $json.responded }} | Routed to human: {{ $json.routed }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "telegram-review-summary",
+      "name": "Telegram Review Summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [900, 100],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 08:00 UTC": {"main": [[{"node": "Run Review Responder", "type": "main", "index": 0}]]},
+    "Run Review Responder": {"main": [[{"node": "Parse Review Output", "type": "main", "index": 0}]]},
+    "Parse Review Output": {"main": [[{"node": "Any New Reviews?", "type": "main", "index": 0}]]},
+    "Any New Reviews?": {
+      "main": [
+        [{"node": "Telegram Review Summary", "type": "main", "index": 0}],
+        []
+      ]
+    }
+  }
+}

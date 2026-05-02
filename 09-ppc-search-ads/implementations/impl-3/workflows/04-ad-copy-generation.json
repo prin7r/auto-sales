@@ -1,0 +1,79 @@
+{
+  "name": "04 - Monthly RSA Ad Copy Generation",
+  "description": "First Monday of month: Claude generates 15 headlines × 3 personas, uploads as paused ads, Telegram review.",
+  "nodes": [
+    {
+      "id": "monthly-cron",
+      "name": "First Monday of Month 11am Moscow",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {
+        "triggerTimes": {
+          "item": [{"mode": "custom", "cronExpression": "0 8 1-7 * 1"}]
+        }
+      }
+    },
+    {
+      "id": "get-active-ad-groups",
+      "name": "Get Active Ad Group IDs from DB",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "parameters": {
+        "command": "docker exec ppc-yandex-postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -t -c \"SELECT DISTINCT campaign_id FROM campaign_stats WHERE date >= CURRENT_DATE - INTERVAL '7 days' AND conversions > 0 ORDER BY campaign_id LIMIT 3\" | python3 -c \"import sys,json; ids=[l.strip() for l in sys.stdin if l.strip() and l.strip().isdigit()]; print(json.dumps(ids))\""
+      }
+    },
+    {
+      "id": "parse-ad-group-ids",
+      "name": "Parse Ad Group IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '[]';\nlet ids = [];\ntry { ids = JSON.parse(stdout); } catch(e) {}\nif (!ids.length) {\n  // Fallback — use first campaign with stats\n  return [{json: {ad_group_ids: [], skip: true}}];\n}\n// Process first campaign only\nreturn [{json: {ad_group_id: ids[0], all_ids: ids}}];"
+      }
+    },
+    {
+      "id": "generate-rsa-copy",
+      "name": "Generate RSA Copy with Claude",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [900, 300],
+      "parameters": {
+        "command": "docker exec ppc-yandex-scripts python /app/ad_copy_generator.py --ad-group-id {{$json.ad_group_id}}"
+      }
+    },
+    {
+      "id": "parse-copy-result",
+      "name": "Parse Copy Generation Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 300],
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '{}';\nconst result = JSON.parse(stdout.trim().split('\\n').pop() || '{}');\nreturn [{json: result}];"
+      }
+    },
+    {
+      "id": "send-review-summary",
+      "name": "Send Monthly Copy Review Summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1340, 300],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_PPC_CHAT_ID}}",
+        "text": "📝 *Monthly RSA Copy Generated*\n\nPersonas: {{$json.personas_processed}}\nTotal headlines: {{$json.total_headlines}}\nTotal descriptions: {{$json.total_descriptions}}\nStatus: {{$json.status}}\n\nDraft IDs: {{$json.draft_ids.join(', ')}}\n\nAds uploaded as PAUSED to Yandex.Direct.\nReview in YD interface → activate manually.\n\nCheck DB for full copy: SELECT * FROM ad_copy_drafts WHERE status='pending_review';",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    }
+  ],
+  "connections": {
+    "First Monday of Month 11am Moscow": {"main": [[{"node": "Get Active Ad Group IDs from DB"}]]},
+    "Get Active Ad Group IDs from DB": {"main": [[{"node": "Parse Ad Group IDs"}]]},
+    "Parse Ad Group IDs": {"main": [[{"node": "Generate RSA Copy with Claude"}]]},
+    "Generate RSA Copy with Claude": {"main": [[{"node": "Parse Copy Generation Result"}]]},
+    "Parse Copy Generation Result": {"main": [[{"node": "Send Monthly Copy Review Summary"}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["ppc", "ad-copy", "rsa", "yandex-direct"]
+}

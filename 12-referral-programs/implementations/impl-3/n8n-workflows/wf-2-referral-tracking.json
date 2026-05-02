@@ -1,0 +1,143 @@
+{
+  "name": "WF-2: Referral Conversion Handler (?ref= → amoCRM Lead)",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "referral-conversion",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook: Referral Conversion",
+      "type": "n8n-nodes-base.webhook",
+      "position": [200, 300],
+      "webhookId": "referral-conversion",
+      "notes": "Called when a lead submits a form with ?ref= code captured from localStorage"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract and validate referral data\nconst body = $input.first().json.body || $input.first().json;\n\nconst refCode = (body.ref_code || '').trim().toUpperCase();\nconst leadEmail = (body.email || '').toLowerCase().trim();\nconst leadName = (body.name || '').trim();\nconst leadCompany = (body.company || '').trim();\nconst leadPhone = (body.phone || '').trim();\nconst source = body.source || 'link'; // link | qr | form\n\nif (!refCode) {\n  // No ref code — not a referral, skip\n  return [{ skip: true, reason: 'No ref code', email: leadEmail }];\n}\n\n// Validate ref code format: RU-XXX-000\nif (!/^RU-[A-Z]{2,4}-\\d{3}$/.test(refCode)) {\n  return [{ skip: true, reason: 'Invalid ref code format', ref_code: refCode }];\n}\n\nreturn [{\n  ref_code: refCode,\n  lead_email: leadEmail,\n  lead_name: leadName,\n  lead_company: leadCompany,\n  lead_phone: leadPhone,\n  source,\n  ip_address: $input.first().json.headers?.['x-forwarded-for'] || null,\n  user_agent: $input.first().json.headers?.['user-agent'] || null\n}];"
+      },
+      "name": "Code: Parse Referral Data",
+      "type": "n8n-nodes-base.code",
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.skip }}", "value2": true }]
+        }
+      },
+      "name": "IF: Skip? (no ref code)",
+      "type": "n8n-nodes-base.if",
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"success\": true, \"message\": \"Lead received (no referral attribution)\" }"
+      },
+      "name": "Respond: No Ref",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [860, 200]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, name, telegram_handle, commission_tier FROM partners WHERE ref_code = '{{ $json.ref_code }}' AND status = 'active' LIMIT 1",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Look Up Partner",
+      "type": "n8n-nodes-base.postgres",
+      "position": [860, 400],
+      "credentials": { "postgres": { "name": "PostgreSQL Referral" } }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [{ "value1": "={{ $json.length }}", "operation": "notEqual", "value2": 0 }]
+        }
+      },
+      "name": "IF: Partner Found?",
+      "type": "n8n-nodes-base.if",
+      "position": [1080, 400]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "⚠️ *Реферал: Неизвестный код*\n\nКод: {{ $('Code: Parse Referral Data').first().json.ref_code }}\nEmail лида: {{ $('Code: Parse Referral Data').first().json.lead_email }}\n\nКод не найден в базе. Проверьте.",
+        "additionalFields": {}
+      },
+      "name": "Telegram: Unknown Ref Code Alert",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1300, 280],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO referrals (partner_id, ref_code, lead_email, lead_name, lead_company, referral_source, ip_address, user_agent, status) VALUES ({{ $('PostgreSQL: Look Up Partner').first().json.id }}, '{{ $('Code: Parse Referral Data').first().json.ref_code }}', '{{ $('Code: Parse Referral Data').first().json.lead_email }}', '{{ $('Code: Parse Referral Data').first().json.lead_name }}', '{{ $('Code: Parse Referral Data').first().json.lead_company }}', '{{ $('Code: Parse Referral Data').first().json.source }}', '{{ $('Code: Parse Referral Data').first().json.ip_address }}'::inet, '{{ $('Code: Parse Referral Data').first().json.user_agent }}', 'referred') RETURNING id",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Insert Referral",
+      "type": "n8n-nodes-base.postgres",
+      "position": [1300, 480],
+      "credentials": { "postgres": { "name": "PostgreSQL Referral" } }
+    },
+    {
+      "parameters": {
+        "url": "=https://{{ $env.AMOCRM_DOMAIN }}/api/v4/leads",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": { "name": "Authorization", "value": "Bearer {{ $env.AMOCRM_ACCESS_TOKEN }}" },
+        "sendBody": true,
+        "bodyContentType": "json",
+        "jsonBody": "=[{\n  \"name\": \"{{ $('Code: Parse Referral Data').first().json.lead_name }} — {{ $('Code: Parse Referral Data').first().json.lead_company }}\",\n  \"custom_fields_values\": [\n    {\n      \"field_id\": {{ $env.AMOCRM_LEAD_FIELD_REF_CODE }},\n      \"values\": [{\"value\": \"{{ $('Code: Parse Referral Data').first().json.ref_code }}\"}]\n    }\n  ],\n  \"_embedded\": {\n    \"tags\": [{\"name\": \"Реферал\"}, {\"name\": \"{{ $('Code: Parse Referral Data').first().json.ref_code }}\"}],\n    \"contacts\": []\n  }\n}]"
+      },
+      "name": "amoCRM: Create Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1520, 480]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "🎯 *Новый реферал!*\n\nПартнёр: {{ $('PostgreSQL: Look Up Partner').first().json.name }}\nКод: {{ $('Code: Parse Referral Data').first().json.ref_code }}\n\nЛид: {{ $('Code: Parse Referral Data').first().json.lead_name }}\nКомпания: {{ $('Code: Parse Referral Data').first().json.lead_company }}\nEmail: {{ $('Code: Parse Referral Data').first().json.lead_email }}\nИсточник: {{ $('Code: Parse Referral Data').first().json.source }}\n\namoCRM лид создан ✓",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: Alert Team",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1740, 480],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"success\": true, \"message\": \"Referral tracked successfully\" }"
+      },
+      "name": "Respond: Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [1960, 480]
+    }
+  ],
+  "connections": {
+    "Webhook: Referral Conversion": { "main": [[{ "node": "Code: Parse Referral Data", "type": "main", "index": 0 }]] },
+    "Code: Parse Referral Data": { "main": [[{ "node": "IF: Skip? (no ref code)", "type": "main", "index": 0 }]] },
+    "IF: Skip? (no ref code)": {
+      "main": [
+        [{ "node": "Respond: No Ref", "type": "main", "index": 0 }],
+        [{ "node": "PostgreSQL: Look Up Partner", "type": "main", "index": 0 }]
+      ]
+    },
+    "PostgreSQL: Look Up Partner": { "main": [[{ "node": "IF: Partner Found?", "type": "main", "index": 0 }]] },
+    "IF: Partner Found?": {
+      "main": [
+        [{ "node": "PostgreSQL: Insert Referral", "type": "main", "index": 0 }],
+        [{ "node": "Telegram: Unknown Ref Code Alert", "type": "main", "index": 0 }]
+      ]
+    },
+    "PostgreSQL: Insert Referral": { "main": [[{ "node": "amoCRM: Create Lead", "type": "main", "index": 0 }]] },
+    "amoCRM: Create Lead": { "main": [[{ "node": "Telegram: Alert Team", "type": "main", "index": 0 }]] },
+    "Telegram: Alert Team": { "main": [[{ "node": "Respond: Success", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

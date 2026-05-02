@@ -1,0 +1,466 @@
+{
+  "name": "Cold Email — 1. Research & AI Writing Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule Trigger (every 10 min)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, email, first_name, last_name, company, position, linkedin_url, website, industry, market FROM leads WHERE status = 'new' ORDER BY created_at ASC LIMIT 5",
+        "options": {}
+      },
+      "id": "fetch-new-leads",
+      "name": "Fetch New Leads (Supabase)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [460, 300],
+      "credentials": {
+        "postgres": {
+          "id": "supabase-postgres-creds",
+          "name": "Supabase PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "check-has-leads",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-leads-exist",
+      "name": "Any leads to process?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads SET status = 'enriching' WHERE id = '{{ $json.id }}' AND status = 'new'",
+        "options": {}
+      },
+      "id": "mark-enriching",
+      "name": "Mark as Enriching",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [900, 200],
+      "credentials": {
+        "postgres": {
+          "id": "supabase-postgres-creds",
+          "name": "Supabase PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apify~linkedin-profile-scraper/runs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $env.APIFY_API_TOKEN }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "startUrls",
+              "value": "={{ JSON.stringify($node['Fetch New Leads (Supabase)'].json.linkedin_url ? [{ url: $node['Fetch New Leads (Supabase)'].json.linkedin_url }] : []) }}"
+            },
+            {
+              "name": "proxy",
+              "value": "={{ JSON.stringify({ useApifyProxy: true }) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "apify-linkedin-scraper",
+      "name": "Apify: Scrape LinkedIn Profile",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Apify runs asynchronously — poll for completion\n// In production: use Apify webhook instead of polling\nconst runId = $json.data?.id;\nconst token = $env.APIFY_API_TOKEN;\n\nif (!runId) {\n  return [{ json: { linkedin: null, error: 'No Apify run ID' } }];\n}\n\n// Poll up to 30s for result\nlet attempts = 0;\nwhile (attempts < 6) {\n  await new Promise(r => setTimeout(r, 5000));\n  const response = await fetch(\n    `https://api.apify.com/v2/acts/apify~linkedin-profile-scraper/runs/${runId}/dataset/items?token=${token}`\n  );\n  const data = await response.json();\n  \n  if (data && data.length > 0) {\n    const profile = data[0];\n    return [{\n      json: {\n        linkedin: {\n          headline: profile.headline || '',\n          experience: (profile.experiences || []).slice(0, 2).map(e => `${e.title} at ${e.companyName}`).join('; '),\n          skills: (profile.skills || []).slice(0, 5).join(', '),\n          recent_post: profile.posts?.[0]?.text?.slice(0, 200) || ''\n        }\n      }\n    }];\n  }\n  attempts++;\n}\n\n// Fallback if LinkedIn URL not available or scrape failed\nreturn [{ json: { linkedin: null } }];"
+      },
+      "id": "parse-linkedin-result",
+      "name": "Parse LinkedIn Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1340, 100]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.perplexity.ai/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.PERPLEXITY_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"sonar\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Extract 3-5 specific, concrete facts about this company relevant to a marketing analytics consultant. Focus on: recent marketing campaigns, growth milestones, stated challenges, competitive moves, tech stack changes. Avoid generic statements. Output ONLY valid JSON: { \\\"facts\\\": [\\\"fact 1\\\", \\\"fact 2\\\", \\\"fact 3\\\"] }\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"{{ $node['Fetch New Leads (Supabase)'].json.market === 'ru' ? $node['Fetch New Leads (Supabase)'].json.company + ' маркетинговая стратегия аналитика данные новости 2025 2026 проблемы рост' : $node['Fetch New Leads (Supabase)'].json.company + ' marketing analytics strategy challenges growth plans news 2025 2026' }}\"\n    }\n  ],\n  \"return_citations\": false,\n  \"search_recency_filter\": \"month\"\n}",
+        "options": {}
+      },
+      "id": "perplexity-research",
+      "name": "Perplexity: Company Research",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Perplexity response and extract facts array\nconst content = $json.choices?.[0]?.message?.content || '{}';\n\ntry {\n  // Try JSON parse first\n  const jsonMatch = content.match(/\\{[\\s\\S]*\\}/);\n  const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : content);\n  return [{ json: { perplexity_facts: parsed.facts || [] } }];\n} catch {\n  // Extract facts from free text\n  const lines = content.split('\\n').filter(l => l.trim().length > 10);\n  return [{ json: { perplexity_facts: lines.slice(0, 5) } }];\n}"
+      },
+      "id": "parse-perplexity",
+      "name": "Parse Perplexity Facts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://r.jina.ai/{{ $node['Fetch New Leads (Supabase)'].json.website || '' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.JINA_API_KEY }}"
+            },
+            {
+              "name": "X-Return-Format",
+              "value": "text"
+            },
+            {
+              "name": "X-Target-Selector",
+              "value": "main, .about, .hero, [class*='about'], [class*='hero'], [class*='intro']"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "jina-website-reader",
+      "name": "Jina.ai: Read Company Website",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 500],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Trim website text to relevant excerpt (max 600 chars)\nconst text = $json.body || $json.data || $json || '';\nconst textStr = typeof text === 'string' ? text : JSON.stringify(text);\n\n// Remove excessive whitespace\nconst cleaned = textStr.replace(/\\s+/g, ' ').trim().slice(0, 600);\nreturn [{ json: { website_about: cleaned } }];"
+      },
+      "id": "parse-website",
+      "name": "Parse Website Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1340, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge all research data from parallel branches\nconst lead = $node['Fetch New Leads (Supabase)'].json;\nconst linkedin = $node['Parse LinkedIn Result'].json.linkedin || {};\nconst facts = $node['Parse Perplexity Facts'].json.perplexity_facts || [];\nconst websiteAbout = $node['Parse Website Text'].json.website_about || '';\n\n// Build research context for Claude\nconst factsText = facts.length > 0\n  ? facts.map((f, i) => `${i+1}. ${f}`).join('\\n')\n  : 'No specific research facts found.';\n\nconst linkedinText = linkedin.headline\n  ? `Headline: ${linkedin.headline}\\nExperience: ${linkedin.experience || ''}${linkedin.recent_post ? '\\nRecent post: ' + linkedin.recent_post : ''}`\n  : 'No LinkedIn data available.';\n\nconst isRussian = lead.market === 'ru';\n\nconst researchContext = `\nLEAD INFORMATION:\n- Name: ${lead.first_name || ''} ${lead.last_name || ''}\n- Position: ${lead.position || 'Unknown'}\n- Company: ${lead.company}\n- Website: ${lead.website || 'N/A'}\n\nLINKEDIN DATA:\n${linkedinText}\n\nREAL-TIME COMPANY RESEARCH (retrieved today):\n${factsText}\n\nCOMPANY WEBSITE EXCERPT:\n${websiteAbout || 'No website data.'}\n`;\n\nreturn [{\n  json: {\n    lead_id: lead.id,\n    email: lead.email,\n    first_name: lead.first_name,\n    last_name: lead.last_name,\n    company: lead.company,\n    market: lead.market,\n    research_context: researchContext,\n    enrichment_data: {\n      linkedin,\n      perplexity: { facts },\n      website: { about_text: websiteAbout },\n      enriched_at: new Date().toISOString()\n    }\n  }\n}];"
+      },
+      "id": "merge-research",
+      "name": "Merge Research Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1560, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.ANTHROPIC_API_KEY }}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"claude-sonnet-4-6\",\n  \"max_tokens\": 512,\n  \"system\": {{ $json.market === 'ru' ? JSON.stringify('Ты специалист по B2B cold email для компании, которая занимается маркетинговой аналитикой. Предложения компании: аудит атрибуции, data-driven маркетинговая стратегия, аналитические отчёты.\\n\\nСТРОГИЕ ПРАВИЛА:\\n1. Тело письма: МАКСИМУМ 80 слов.\\n2. Тема: МАКСИМУМ 7 слов. Без вопросов.\\n3. Структура PAS: Боль → Усиление → Решение → CTA.\\n4. Обращение: Добрый день, {имя}!\\n5. Один конкретный факт из исследования.\\n6. CTA: 15-минутный звонок или вопрос.\\n7. Без клише и HTML.\\n8. Подпись: Алексей\\n9. Вывести ТОЛЬКО JSON: { \"subject\": \"...\", \"body\": \"...\" }') : JSON.stringify('You are a B2B cold email specialist for a marketing analytics company offering: marketing attribution audits, data-driven strategy consulting, analytics reports.\\n\\nSTRICT RULES:\\n1. Body: MAXIMUM 75 words.\\n2. Subject: MAXIMUM 7 words. No questions.\\n3. PAS framework: Pain → Agitate → Solve → CTA.\\n4. Reference ONE specific fact from research context.\\n5. CTA: 15-minute call or specific question. No \"book a demo.\"\\n6. No buzzwords, no HTML.\\n7. Sign off: Alex\\n8. Output ONLY JSON: { \"subject\": \"...\", \"body\": \"...\" }') }},\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": {{ JSON.stringify($json.research_context + '\\n\\nWrite email stage 1 (first contact). Output JSON only.') }}\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "claude-write-email-1",
+      "name": "Claude: Generate Email Stage 1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1780, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Claude response and validate email quality\nconst claudeContent = $json.content?.[0]?.text || '';\nconst lead = $node['Merge Research Data'].json;\n\nfunction extractJson(text) {\n  const jsonMatch = text.match(/```(?:json)?\\s*([\\s\\S]*?)\\s*```/) || text.match(/\\{[\\s\\S]*\\}/);\n  const jsonStr = jsonMatch ? (jsonMatch[1] || jsonMatch[0]).trim() : text.trim();\n  return JSON.parse(jsonStr);\n}\n\nfunction countWords(text) {\n  return text.trim().split(/\\s+/).filter(w => w.length > 0).length;\n}\n\nconst SPAM_WORDS_EN = ['free money', 'act now', 'limited time', 'guaranteed', 'click here', 'double your'];\nconst SPAM_WORDS_RU = ['бесплатно', 'акция', 'скидка 100%', 'только сегодня', 'гарантированный доход'];\nconst RESEARCH_INDICATORS = [/\\b(recently|last|2025|2026|Q[1-4]|your team|your company|you launched|\\d+%|noticed|saw)\\b/i,\n                              /\\b(недавно|2025|2026|ваша|вы запустили|\\d+%)\\b/i];\n\nlet email;\ntry {\n  email = extractJson(claudeContent);\n} catch(e) {\n  return [{ json: { ...lead, quality_status: 'parse_error', error: e.message, retry_count: 0 } }];\n}\n\nconst bodyWords = countWords(email.body || '');\nconst subjectWords = countWords(email.subject || '');\nconst isRu = lead.market === 'ru';\nconst maxWords = isRu ? 90 : 80;\n\nconst issues = [];\nif (bodyWords > maxWords) issues.push(`Too long: ${bodyWords} words (max ${maxWords})`);\nif (bodyWords < 20) issues.push('Too short');\nif (subjectWords > 7) issues.push(`Subject too long: ${subjectWords} words`);\nif (!email.subject) issues.push('Missing subject');\n\nconst spamWords = isRu ? SPAM_WORDS_RU : SPAM_WORDS_EN;\nconst bodyLower = (email.body || '').toLowerCase();\nfor (const w of spamWords) {\n  if (bodyLower.includes(w)) { issues.push(`Spam word: ${w}`); break; }\n}\n\nconst hasResearchFact = RESEARCH_INDICATORS.some(p => p.test(email.body || '') || p.test(email.subject || ''));\nif (!hasResearchFact) issues.push('No research fact detected — may be too generic');\n\nif (/<[a-z][\\s\\S]*>/i.test(email.body || '')) issues.push('HTML detected');\nif ((email.subject || '').includes('?')) issues.push('Question in subject line');\n\nreturn [{\n  json: {\n    ...lead,\n    email_stage1: {\n      subject: email.subject,\n      body: email.body,\n      stage: 1,\n      word_count: bodyWords,\n      generated_at: new Date().toISOString()\n    },\n    quality_status: issues.length === 0 ? 'passed' : 'failed',\n    quality_issues: issues,\n    retry_count: ($input.first().json.retry_count || 0)\n  }\n}];"
+      },
+      "id": "quality-gate",
+      "name": "Quality Gate: Validate Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2000, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "quality-passed",
+              "leftValue": "={{ $json.quality_status }}",
+              "rightValue": "passed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-quality",
+      "name": "Quality Passed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2220, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads\nSET\n  status = 'ready',\n  enrichment = '{{ JSON.stringify($json.enrichment_data) }}'::jsonb,\n  generated_emails = '{{ JSON.stringify([$json.email_stage1]) }}'::jsonb,\n  next_send_at = NOW()\nWHERE id = '{{ $json.lead_id }}'",
+        "options": {}
+      },
+      "id": "save-to-supabase-ready",
+      "name": "Save to Supabase: status=ready",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [2440, 200],
+      "credentials": {
+        "postgres": {
+          "id": "supabase-postgres-creds",
+          "name": "Supabase PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handle quality gate failure — retry or mark for review\nconst retryCount = $json.retry_count || 0;\n\nif (retryCount < 2) {\n  // Return for retry (n8n will loop back to Claude node)\n  return [{ json: { ...$json, retry_count: retryCount + 1, should_retry: true } }];\n} else {\n  // Max retries exceeded — mark for manual review\n  return [{ json: { ...$json, should_retry: false } }];\n}"
+      },
+      "id": "handle-quality-failure",
+      "name": "Handle Quality Failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2440, 400]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads SET status = 'needs_review' WHERE id = '{{ $json.lead_id }}'",
+        "options": {}
+      },
+      "id": "mark-needs-review",
+      "name": "Mark: needs_review",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [2660, 400],
+      "credentials": {
+        "postgres": {
+          "id": "supabase-postgres-creds",
+          "name": "Supabase PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads SET status = 'error' WHERE id = '{{ $json.lead_id }}'",
+        "options": {}
+      },
+      "id": "mark-error",
+      "name": "Mark: error on exception",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1780, 500],
+      "credentials": {
+        "postgres": {
+          "id": "supabase-postgres-creds",
+          "name": "Supabase PostgreSQL"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger (every 10 min)": {
+      "main": [
+        [{ "node": "Fetch New Leads (Supabase)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch New Leads (Supabase)": {
+      "main": [
+        [{ "node": "Any leads to process?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Any leads to process?": {
+      "main": [
+        [{ "node": "Mark as Enriching", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Mark as Enriching": {
+      "main": [
+        [
+          { "node": "Apify: Scrape LinkedIn Profile", "type": "main", "index": 0 },
+          { "node": "Perplexity: Company Research", "type": "main", "index": 0 },
+          { "node": "Jina.ai: Read Company Website", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Apify: Scrape LinkedIn Profile": {
+      "main": [
+        [{ "node": "Parse LinkedIn Result", "type": "main", "index": 0 }]
+      ]
+    },
+    "Perplexity: Company Research": {
+      "main": [
+        [{ "node": "Parse Perplexity Facts", "type": "main", "index": 0 }]
+      ]
+    },
+    "Jina.ai: Read Company Website": {
+      "main": [
+        [{ "node": "Parse Website Text", "type": "main", "index": 0 }]
+      ]
+    },
+    "Parse LinkedIn Result": {
+      "main": [
+        [{ "node": "Merge Research Data", "type": "main", "index": 0 }]
+      ]
+    },
+    "Parse Perplexity Facts": {
+      "main": [
+        [{ "node": "Merge Research Data", "type": "main", "index": 0 }]
+      ]
+    },
+    "Parse Website Text": {
+      "main": [
+        [{ "node": "Merge Research Data", "type": "main", "index": 0 }]
+      ]
+    },
+    "Merge Research Data": {
+      "main": [
+        [{ "node": "Claude: Generate Email Stage 1", "type": "main", "index": 0 }]
+      ]
+    },
+    "Claude: Generate Email Stage 1": {
+      "main": [
+        [{ "node": "Quality Gate: Validate Email", "type": "main", "index": 0 }]
+      ]
+    },
+    "Quality Gate: Validate Email": {
+      "main": [
+        [{ "node": "Quality Passed?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Quality Passed?": {
+      "main": [
+        [{ "node": "Save to Supabase: status=ready", "type": "main", "index": 0 }],
+        [{ "node": "Handle Quality Failure", "type": "main", "index": 0 }]
+      ]
+    },
+    "Handle Quality Failure": {
+      "main": [
+        [{ "node": "Mark: needs_review", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "",
+    "callerPolicy": "workflowsFromSameOwner",
+    "timezone": "Europe/Moscow"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "cold-email-impl-1"
+  },
+  "id": "cold-email-workflow-1-research",
+  "tags": [
+    { "createdAt": "2026-04-16T00:00:00.000Z", "updatedAt": "2026-04-16T00:00:00.000Z", "id": "cold-email", "name": "cold-email" }
+  ]
+}

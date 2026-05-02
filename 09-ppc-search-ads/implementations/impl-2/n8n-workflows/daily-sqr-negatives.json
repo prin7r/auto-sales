@@ -1,0 +1,71 @@
+{
+  "name": "V6 — Daily SQR Negative Keywords Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{"field": "cronExpression", "expression": "0 8 * * *"}]
+        }
+      },
+      "id": "cron-daily-8am",
+      "name": "Daily 8am Moscow",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/scheduler.py --run-now daily_negatives"
+      },
+      "id": "run-neg-pipeline",
+      "name": "Run Daily Negatives Pipeline",
+      "type": "n8n-nodes-base.executeCommand",
+      "position": [460, 300],
+      "notes": "Alternative to APScheduler — use n8n as cron trigger instead"
+    },
+    {
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '{}';\nconst exitCode = $input.first().json.exitCode || 0;\ntry {\n  return [{ json: { ...JSON.parse(stdout), exitCode }}];\n} catch(e) {\n  return [{ json: { error: 'parse_failed', stdout: stdout.slice(0,500), exitCode }}];\n}"
+      },
+      "id": "parse-output",
+      "name": "Parse Pipeline Output",
+      "type": "n8n-nodes-base.code",
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{"value1": "={{ $json.exitCode !== 0 }}", "value2": true}]
+        }
+      },
+      "id": "check-failure",
+      "name": "Check for Failure",
+      "type": "n8n-nodes-base.if",
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "requestMethod": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {"name": "text", "value": "=⚠️ *Daily Negatives Pipeline FAILED*\nExit code: {{ $json.exitCode }}\nError: {{ $json.error || $json.stderr }}"},
+            {"name": "channel", "value": "={{ $env.SLACK_CHANNEL_ALERTS }}"}
+          ]
+        }
+      },
+      "id": "slack-failure",
+      "name": "Slack Failure Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1120, 200]
+    }
+  ],
+  "connections": {
+    "Daily 8am Moscow": {"main": [[{"node": "Run Daily Negatives Pipeline", "type": "main", "index": 0}]]},
+    "Run Daily Negatives Pipeline": {"main": [[{"node": "Parse Pipeline Output", "type": "main", "index": 0}]]},
+    "Parse Pipeline Output": {"main": [[{"node": "Check for Failure", "type": "main", "index": 0}]]},
+    "Check for Failure": {"main": [[{"node": "Slack Failure Alert", "type": "main", "index": 0}], []]}
+  },
+  "settings": {"executionOrder": "v1", "timeout": 1800}
+}

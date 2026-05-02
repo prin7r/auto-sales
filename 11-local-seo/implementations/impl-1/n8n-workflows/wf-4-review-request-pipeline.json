@@ -1,0 +1,106 @@
+{
+  "name": "Local SEO — WF-4 amoCRM Deal Close → 7-Day SMS Review Request",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "amocrm-deal-closed",
+        "options": {}
+      },
+      "name": "Webhook — amoCRM Deal Closed",
+      "type": "n8n-nodes-base.webhook",
+      "webhookId": "amocrm-deal-close",
+      "position": [250, 300],
+      "id": "webhook-amocrm"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse amoCRM webhook payload for closed deal\nconst body = $input.first().json;\n\n// amoCRM sends lead data in the webhook\nconst lead = body.leads?.update?.[0] || body.leads?.add?.[0] || body;\n\nif (!lead) {\n  throw new Error('No lead data in webhook payload');\n}\n\n// Check if deal status = Closed Won (adjust status ID for your amoCRM)\n// Status IDs vary by pipeline — check yours in amoCRM settings\nconst CLOSED_WON_STATUS_IDS = [142, 143, 144]; // common Closed Won IDs\nconst statusId = lead.status_id || lead.pipeline?.status?.id;\n\nif (!CLOSED_WON_STATUS_IDS.includes(statusId)) {\n  return [{ json: { status: 'skip', reason: `Status ${statusId} is not Closed Won`, lead_id: lead.id } }];\n}\n\n// Extract contact phone for SMS\nconst contactPhone = lead.main_contact?.phone?.[0]?.value\n  || lead._embedded?.contacts?.[0]?.custom_fields_values\n    ?.find(f => f.field_type === 'PHONE')?.values?.[0]?.value\n  || null;\n\nif (!contactPhone) {\n  return [{ json: { status: 'skip', reason: 'No phone number found', lead_id: lead.id } }];\n}\n\nreturn [{ json: {\n  status: 'process',\n  lead_id: lead.id,\n  deal_value: lead.price || 0,\n  contact_name: lead.main_contact?.name || 'Клиент',\n  contact_phone: contactPhone,\n  closed_at: new Date().toISOString(),\n  // Schedule SMS 7 days later\n  send_sms_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()\n}}];"
+      },
+      "name": "Parse Deal + Validate",
+      "type": "n8n-nodes-base.code",
+      "position": [450, 300],
+      "id": "parse-deal"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [{ "value1": "={{ $json.status }}", "value2": "process" }]
+        }
+      },
+      "name": "Should Process?",
+      "type": "n8n-nodes-base.if",
+      "position": [650, 300],
+      "id": "should-process"
+    },
+    {
+      "parameters": {
+        "amount": 7,
+        "unit": "days"
+      },
+      "name": "Wait 7 Days",
+      "type": "n8n-nodes-base.wait",
+      "position": [850, 200],
+      "id": "wait-7-days"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SMSC_API_URL }}",
+        "method": "GET",
+        "options": {
+          "queryParameters": {
+            "values": [
+              { "name": "login", "value": "={{ $env.SMSC_LOGIN }}" },
+              { "name": "psw", "value": "={{ $env.SMSC_PASSWORD }}" },
+              { "name": "phones", "value": "={{ $('Parse Deal + Validate').first().json.contact_phone }}" },
+              { "name": "mes", "value": "=Уважаемый {{ $('Parse Deal + Validate').first().json.contact_name.split(' ')[0] }}, будем благодарны за ваш отзыв о сотрудничестве с нами на Яндекс Картах: {{ $env.YANDEX_MAPS_REVIEW_URL }}" },
+              { "name": "charset", "value": "utf-8" },
+              { "name": "fmt", "value": "3" }
+            ]
+          }
+        }
+      },
+      "name": "SMSC.ru — Send SMS Review Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1050, 200],
+      "id": "smsc-sms"
+    },
+    {
+      "parameters": {
+        "jsCode": "const smsResponse = $input.first().json;\nconst leadData = $('Parse Deal + Validate').first().json;\n\n// SMSC response: {id, cnt, balance} on success, or {error, error_code} on fail\nconst success = !smsResponse.error && smsResponse.id;\n\nreturn [{ json: {\n  sms_sent: success,\n  sms_id: smsResponse.id,\n  sms_cost: smsResponse.cost,\n  lead_id: leadData.lead_id,\n  contact_phone: leadData.contact_phone,\n  error: smsResponse.error || null,\n  sent_at: new Date().toISOString()\n}}];"
+      },
+      "name": "Log SMS Result",
+      "type": "n8n-nodes-base.code",
+      "position": [1250, 200],
+      "id": "log-sms"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_TEAM_CHAT_ID }}\",\n  \"text\": \"{{ $json.sms_sent ? '✅' : '❌' }} SMS запрос отзыва {{ $json.sms_sent ? 'отправлен' : 'ОШИБКА' }}\\n📱 Номер: {{ $json.contact_phone }}\\n🔖 Лид: {{ $json.lead_id }}{{ $json.error ? '\\n⚠️ Ошибка: ' + $json.error : '' }}\",\n  \"parse_mode\": \"HTML\"\n}"
+        }
+      },
+      "name": "Telegram — SMS Confirmation",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1450, 200],
+      "id": "telegram-sms-confirm"
+    }
+  ],
+  "connections": {
+    "Webhook — amoCRM Deal Closed": { "main": [[{ "node": "Parse Deal + Validate", "type": "main", "index": 0 }]] },
+    "Parse Deal + Validate": { "main": [[{ "node": "Should Process?", "type": "main", "index": 0 }]] },
+    "Should Process?": {
+      "main": [
+        [{ "node": "Wait 7 Days", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Wait 7 Days": { "main": [[{ "node": "SMSC.ru — Send SMS Review Request", "type": "main", "index": 0 }]] },
+    "SMSC.ru — Send SMS Review Request": { "main": [[{ "node": "Log SMS Result", "type": "main", "index": 0 }]] },
+    "Log SMS Result": { "main": [[{ "node": "Telegram — SMS Confirmation", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

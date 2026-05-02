@@ -1,0 +1,179 @@
+{
+  "name": "CRM Attribution — HubSpot + amoCRM → Offline Conversions",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "hubspot-closed-won",
+        "options": {}
+      },
+      "id": "hubspot-webhook",
+      "name": "HubSpot Closed Won Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 200],
+      "webhookId": "hubspot-closed-won",
+      "notes": "Configure in HubSpot: Webhooks → Create subscription → Object: deals → Event: dealStageChange → Filter: stage = 'closedwon'"
+    },
+    {
+      "parameters": {
+        "path": "amocrm-closed-won",
+        "options": {}
+      },
+      "id": "amocrm-webhook",
+      "name": "amoCRM Closed Won Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 450],
+      "webhookId": "amocrm-closed-won",
+      "notes": "Configure in amoCRM: Settings → Integration → Webhooks → Add → Leads update → URL = this webhook"
+    },
+    {
+      "parameters": {
+        "command": "python3 -c \"\nimport sys, json\nfrom scripts.hubspot_sync import process_closed_won_webhook\npayload = json.loads(sys.argv[1])\nresult = process_closed_won_webhook(payload)\nprint(json.dumps(result))\n\" '{{ JSON.stringify($json.body) }}'"
+      },
+      "id": "process-hubspot",
+      "name": "Process HubSpot → Google Ads",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [500, 200],
+      "notes": "Extracts gclid, uploads offline conversion to Google Ads Smart Bidding"
+    },
+    {
+      "parameters": {
+        "command": "python3 -c \"\nimport sys, json\nfrom scripts.amocrm_sync import process_webhook\npayload = json.loads(sys.argv[1])\nresult = process_webhook(payload)\nprint(json.dumps(result))\n\" '{{ JSON.stringify($json.body) }}'"
+      },
+      "id": "process-amocrm",
+      "name": "Process amoCRM → Yandex.Metrica",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [500, 450],
+      "notes": "Extracts yclid, fires offline conversion goal to Yandex.Metrica"
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = JSON.parse($input.first().json.stdout || '{}');\nconst success = result.uploaded > 0;\nreturn [{ json: { ...result, success } }];"
+      },
+      "id": "parse-hubspot-result",
+      "name": "Parse HubSpot Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = JSON.parse($input.first().json.stdout || '{}');\nconst success = result.metrica_goals_sent > 0;\nreturn [{ json: { ...result, success } }];"
+      },
+      "id": "parse-amocrm-result",
+      "name": "Parse amoCRM Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 450]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.success }}",
+              "rightValue": true,
+              "operator": {"type": "boolean", "operation": "true"}
+            }
+          ]
+        }
+      },
+      "id": "hubspot-success-check",
+      "name": "HubSpot Upload Success?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [950, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.success }}",
+              "rightValue": true,
+              "operator": {"type": "boolean", "operation": "true"}
+            }
+          ]
+        }
+      },
+      "id": "amocrm-success-check",
+      "name": "amoCRM Upload Success?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [950, 450]
+    },
+    {
+      "parameters": {
+        "webhookUrl": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "message": "✅ Google Ads offline conversion uploaded — {{ $json.uploaded }} deal(s) attributed",
+        "options": {}
+      },
+      "id": "slack-hubspot-ok",
+      "name": "Slack: Conversion Uploaded",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1150, 150]
+    },
+    {
+      "parameters": {
+        "webhookUrl": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "message": "⚠️ Google Ads offline conversion failed or no gclid found — {{ $json.errors }} errors, {{ $json.skipped }} skipped (no gclid)",
+        "options": {}
+      },
+      "id": "slack-hubspot-fail",
+      "name": "Slack: Conversion Failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1150, 250]
+    },
+    {
+      "parameters": {
+        "webhookUrl": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "message": "✅ Yandex.Metrica offline goal sent — {{ $json.metrica_goals_sent }} deal(s) attributed",
+        "options": {}
+      },
+      "id": "slack-amocrm-ok",
+      "name": "Slack: Metrica Goal Sent",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1150, 400]
+    },
+    {
+      "parameters": {
+        "webhookUrl": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "message": "⚠️ Yandex.Metrica offline goal failed — deal has no yclid or API error. Errors: {{ $json.errors }}",
+        "options": {}
+      },
+      "id": "slack-amocrm-fail",
+      "name": "Slack: Metrica Goal Failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1150, 500]
+    }
+  ],
+  "connections": {
+    "HubSpot Closed Won Webhook": {"main": [[{"node": "Process HubSpot → Google Ads", "type": "main", "index": 0}]]},
+    "amoCRM Closed Won Webhook": {"main": [[{"node": "Process amoCRM → Yandex.Metrica", "type": "main", "index": 0}]]},
+    "Process HubSpot → Google Ads": {"main": [[{"node": "Parse HubSpot Result", "type": "main", "index": 0}]]},
+    "Process amoCRM → Yandex.Metrica": {"main": [[{"node": "Parse amoCRM Result", "type": "main", "index": 0}]]},
+    "Parse HubSpot Result": {"main": [[{"node": "HubSpot Upload Success?", "type": "main", "index": 0}]]},
+    "Parse amoCRM Result": {"main": [[{"node": "amoCRM Upload Success?", "type": "main", "index": 0}]]},
+    "HubSpot Upload Success?": {
+      "main": [
+        [{"node": "Slack: Conversion Uploaded", "type": "main", "index": 0}],
+        [{"node": "Slack: Conversion Failed", "type": "main", "index": 0}]
+      ]
+    },
+    "amoCRM Upload Success?": {
+      "main": [
+        [{"node": "Slack: Metrica Goal Sent", "type": "main", "index": 0}],
+        [{"node": "Slack: Metrica Goal Failed", "type": "main", "index": 0}]
+      ]
+    }
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["ppc", "attribution", "crm"]
+}

@@ -1,0 +1,113 @@
+# Budget Rebalancing Rules
+# Meta + Google Dual System — n8n Automation
+# Applied by: n8n workflow 02-budget-rebalancer.json + Python /budget/rebalance
+
+# ================================================================
+# THRESHOLDS
+# ================================================================
+thresholds:
+  # Minimum ROAS to consider a platform "performing"
+  roas_high: 4.0
+  # ROAS below this = platform underperforming
+  roas_low: 1.5
+
+  # Maximum budget shift per 6h cycle (%)
+  max_shift_per_cycle_pct: 20
+
+  # Above this: pause auto-shift, alert for human review
+  human_confirmation_required_pct: 30
+
+  # Minimum campaign budget (hard floor, USD/day)
+  min_daily_budget_usd: 10
+
+  # Evaluation window (days)
+  roas_evaluation_window_days: 7
+
+# ================================================================
+# REBALANCING RULES
+# ================================================================
+rules:
+  - id: "R1-shift-to-google"
+    condition:
+      google_roas: ">= roas_high"      # Google ROAS ≥ 4.0
+      meta_roas: "< roas_low"           # Meta ROAS < 1.5
+    action: "shift_budget"
+    direction: "meta → google"
+    shift_pct: 20
+    rationale: "Google significantly outperforming Meta — reallocate to better performer"
+
+  - id: "R2-shift-to-meta"
+    condition:
+      meta_roas: ">= roas_high"        # Meta ROAS ≥ 4.0
+      google_roas: "< roas_low"         # Google ROAS < 1.5
+    action: "shift_budget"
+    direction: "google → meta"
+    shift_pct: 20
+    rationale: "Meta significantly outperforming Google — reallocate to better performer"
+
+  - id: "R3-both-performing"
+    condition:
+      google_roas: ">= roas_high"      # Both ≥ 4.0
+      meta_roas: ">= roas_high"
+    action: "maintain"
+    rationale: "Both platforms performing well — no rebalancing needed. Consider scaling total budget."
+    optional_scale: "+10% total budget (manual decision)"
+
+  - id: "R4-both-struggling"
+    condition:
+      google_roas: "< roas_low"         # Both < 1.5
+      meta_roas: "< roas_low"
+    action: "alert_human"
+    alert_message: "⚠️ BOTH platforms below ROAS threshold. Review campaigns, creatives, and targeting."
+    no_auto_shift: true
+    rationale: "System-level problem — auto-shift won't help. Requires strategic review."
+
+  - id: "R5-moderate-imbalance"
+    condition:
+      roas_difference: "> 1.5"          # |google_roas - meta_roas| > 1.5
+      neither_above_high: true
+    action: "gradual_shift"
+    shift_pct: 10                         # Smaller shift for moderate imbalance
+    rationale: "Moderate difference — gradual rebalancing to avoid over-correction"
+
+# ================================================================
+# SAFETY RAILS
+# ================================================================
+safety:
+  # After shifting, neither platform budget can fall below floor
+  min_platform_budget_pct_of_total: 20  # Each platform keeps at least 20% of total budget
+
+  # Maximum total budget reduction in one cycle
+  max_total_budget_reduction_pct: 0     # Never reduce total budget via rebalancer
+
+  # Learning period protection
+  learning_period_days: 7              # Don't shift if campaign is <7 days old
+
+  # Cool-down after shift
+  cooldown_hours: 6                     # Don't shift again for 6h after a shift (aligns with schedule)
+
+  # Dry run mode (for testing)
+  dry_run_by_default: false
+
+# ================================================================
+# NOTIFICATION RULES
+# ================================================================
+notifications:
+  always_notify: false                  # Don't send Telegram for "no_change" actions
+  notify_on_shift: true                 # Always notify on actual budget shifts
+  notify_on_human_required: true        # Always notify when human approval needed
+  notify_on_both_struggling: true       # Always notify on R4
+
+# ================================================================
+# SCHEDULED EXECUTION
+# ================================================================
+schedule:
+  frequency: "every 6h"
+  times_utc: ["00:30", "06:30", "12:30", "18:30"]  # 30min after metrics collection
+
+# ================================================================
+# AUDIT LOG
+# ================================================================
+audit:
+  log_all_evaluations: true             # Log even "no_change" decisions
+  log_destination: "google_sheets:budget_changes + postgresql:budget_changes"

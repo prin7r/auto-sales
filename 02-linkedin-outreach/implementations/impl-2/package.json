@@ -1,0 +1,26 @@
+{
+  "name": "linkedin-saas-stack",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LinkedIn outreach SaaS stack — Expandi + Trigify + Clay + HubSpot",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "stats": "ts-node scripts/expandi-stats.ts",
+    "stats:telegram": "ts-node scripts/expandi-stats.ts --telegram",
+    "clay:export": "ts-node scripts/clay-enrichment.ts export-to-clay",
+    "clay:import": "ts-node scripts/clay-enrichment.ts import-from-clay",
+    "webhook:start": "ts-node scripts/trigify-webhook-server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "csv-parse": "^5.5.6",
+    "csv-stringify": "^6.5.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0",
+    "@types/node": "^22.0.0",
+    "ts-node": "^10.9.2"
+  }
+}

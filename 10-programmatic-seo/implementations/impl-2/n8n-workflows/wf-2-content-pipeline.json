@@ -1,0 +1,109 @@
+{
+  "name": "WF-2: pSEO Daily Content Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
+        }
+      },
+      "id": "cron-daily",
+      "name": "Daily 10:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/content_generator.py 2>&1"
+      },
+      "id": "run-content-gen",
+      "name": "Run Content Generator",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [240, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = $input.item.json.stdout || '';\nconst lines = output.split('\\n');\nconst doneLine = lines.find(l => l.includes('Done:'));\nconst match = doneLine?.match(/(\\d+)\\/(\\d+)/);\nconst published = match ? parseInt(match[1]) : 0;\nconst total = match ? parseInt(match[2]) : 0;\nconst reviewNeeded = lines.filter(l => l.includes('FAIL')).length;\n\nreturn [{ json: { output, published, total, reviewNeeded, timestamp: new Date().toISOString() }}];"
+      },
+      "id": "parse-gen-output",
+      "name": "Parse Generator Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.reviewNeeded }}",
+              "operation": "larger",
+              "value2": 0
+            }
+          ]
+        }
+      },
+      "id": "check-review",
+      "name": "Any Quality Gate Failures?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=⚠️ *pSEO Quality Gate Failures*\n{{ $json.reviewNeeded }} pages need manual review\nPublished OK: {{ $json.published }}/{{ $json.total }}\n_Review at: {{ $env.WP_SITE_URL }}/wp-admin_"
+            }
+          ]
+        }
+      },
+      "id": "slack-review-alert",
+      "name": "Slack: Quality Gate Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [900, 100]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=✅ *pSEO Daily Pipeline Complete*\nPublished: {{ $json.published }}/{{ $json.total }} pages\n_{{ $json.timestamp }}_"
+            }
+          ]
+        }
+      },
+      "id": "slack-success",
+      "name": "Slack: Daily Complete",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [900, 300]
+    }
+  ],
+  "connections": {
+    "Daily 10:00 UTC": {"main": [[{"node": "Run Content Generator", "type": "main", "index": 0}]]},
+    "Run Content Generator": {"main": [[{"node": "Parse Generator Output", "type": "main", "index": 0}]]},
+    "Parse Generator Output": {"main": [[{"node": "Any Quality Gate Failures?", "type": "main", "index": 0}]]},
+    "Any Quality Gate Failures?": {
+      "main": [
+        [{"node": "Slack: Quality Gate Failure", "type": "main", "index": 0}],
+        [{"node": "Slack: Daily Complete", "type": "main", "index": 0}]
+      ]
+    }
+  }
+}

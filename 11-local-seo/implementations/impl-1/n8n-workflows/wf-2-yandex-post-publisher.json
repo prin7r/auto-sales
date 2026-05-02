@@ -1,0 +1,94 @@
+{
+  "name": "Local SEO — WF-2 Yandex Business Post Publisher (2x/week)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "0 10 * * 2" },
+            { "field": "cronExpression", "expression": "0 10 * * 5" }
+          ]
+        }
+      },
+      "name": "Tue + Fri 10am Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [250, 300],
+      "id": "schedule-trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" },
+              { "name": "anthropic-version", "value": "2023-06-01" },
+              { "name": "content-type", "value": "application/json" }
+            ]
+          }
+        },
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"model\": \"{{ $env.CLAUDE_MODEL }}\",\n  \"max_tokens\": 500,\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Ты маркетолог B2B маркетинговой аналитической компании. Напиши пост для Яндекс.Бизнес (аналог Google Posts). Пост должен: 1) Быть профессиональным и информативным для B2B аудитории, 2) Содержать конкретную пользу (метрику, инсайт или кейс), 3) Заканчиваться призывом к действию. Длина: 150-300 символов. Выбери случайную тему из: маркетинговые метрики, ROI аналитика, атрибуция конверсий, email маркетинг метрики, контекстная реклама benchmark. Сегодня: {{ new Date().toLocaleDateString('ru-RU') }}. Только текст поста.\"\n    }\n  ]\n}"
+        }
+      },
+      "name": "Claude — Generate RU Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [450, 300],
+      "id": "claude-post"
+    },
+    {
+      "parameters": {
+        "jsCode": "const responseText = $input.first().json.content[0].text;\nconst charCount = responseText.length;\n\n// Yandex Business posts: max 1000 chars, but 150-300 is optimal\nif (charCount < 50) {\n  throw new Error(`Generated post too short: ${charCount} chars`);\n}\n\nif (charCount > 1000) {\n  return [{ json: { post_text: responseText.slice(0, 997) + '...', char_count: 1000 } }];\n}\n\nreturn [{ json: { post_text: responseText, char_count: charCount } }];"
+      },
+      "name": "Validate Post",
+      "type": "n8n-nodes-base.code",
+      "position": [650, 300],
+      "id": "validate-post"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.YANDEX_BUSINESS_API_BASE }}/companies/{{ $env.YANDEX_BUSINESS_COMPANY_ID }}/posts",
+        "method": "POST",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "Authorization", "value": "=OAuth {{ $env.YANDEX_BUSINESS_OAUTH_TOKEN }}" },
+              { "name": "Content-Type", "value": "application/json" }
+            ]
+          }
+        },
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"text\": \"{{ $json.post_text }}\",\n  \"type\": \"INFORMATION\"\n}"
+        }
+      },
+      "name": "Yandex Business — Publish Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [850, 300],
+      "id": "yandex-publish"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_TEAM_CHAT_ID }}\",\n  \"text\": \"✅ Яндекс.Бизнес: Пост опубликован ({{ $('Validate Post').first().json.char_count }} симв.)\\n\\n{{ $('Validate Post').first().json.post_text }}\",\n  \"parse_mode\": \"HTML\"\n}"
+        }
+      },
+      "name": "Telegram — Post Published",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1050, 300],
+      "id": "telegram-confirm"
+    }
+  ],
+  "connections": {
+    "Tue + Fri 10am Trigger": { "main": [[{ "node": "Claude — Generate RU Post", "type": "main", "index": 0 }]] },
+    "Claude — Generate RU Post": { "main": [[{ "node": "Validate Post", "type": "main", "index": 0 }]] },
+    "Validate Post": { "main": [[{ "node": "Yandex Business — Publish Post", "type": "main", "index": 0 }]] },
+    "Yandex Business — Publish Post": { "main": [[{ "node": "Telegram — Post Published", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

@@ -1,0 +1,370 @@
+{
+  "name": "FP-S2: Conversion → CRM Lead Creation",
+  "description": "Triggered when FirstPromoter records a new conversion (someone signed up or purchased via affiliate link). Creates leads in both HubSpot and amoCRM with full attribution data. Sends Slack alert to #affiliates.",
+  "version": 2,
+  "metadata": {
+    "version": 1,
+    "scenario_name": "FP-S2: Conversion → CRM Lead Creation",
+    "tags": ["firstpromoter", "conversions", "leads", "attribution"]
+  },
+  "blueprint": {
+    "flow": [
+      {
+        "id": 1,
+        "module": "gateway:CustomWebHook",
+        "version": 2,
+        "parameters": {
+          "hook": "{{REPLACE_WITH_WEBHOOK_ID_AFTER_IMPORT}}",
+          "maxResults": 1
+        },
+        "metadata": {
+          "designer": { "x": 0, "y": 0 },
+          "restore": {
+            "hook": {
+              "label": "FirstPromoter: Conversion"
+            }
+          }
+        }
+      },
+      {
+        "id": 2,
+        "module": "builtin:BasicFeeder",
+        "version": 1,
+        "parameters": {},
+        "filter": {
+          "name": "Only conversion.created events",
+          "conditions": [
+            [
+              {
+                "a": "{{1.event}}",
+                "b": "conversion.created",
+                "o": "equal"
+              }
+            ]
+          ]
+        },
+        "metadata": {
+          "designer": { "x": 300, "y": 0 }
+        }
+      },
+      {
+        "id": 3,
+        "module": "http:ActionSendData",
+        "version": 3,
+        "parameters": {
+          "handleErrors": true,
+          "useNewZLibDeCompress": true
+        },
+        "mapper": {
+          "url": "https://firstpromoter.com/api/v1/conversions/show",
+          "method": "GET",
+          "headers": [
+            {
+              "name": "x-api-key",
+              "value": "{{FIRSTPROMOTER_API_KEY}}"
+            }
+          ],
+          "qs": [
+            {
+              "name": "id",
+              "value": "{{1.data.id}}"
+            }
+          ],
+          "bodyType": "raw",
+          "parseResponse": true
+        },
+        "metadata": {
+          "designer": { "x": 600, "y": 0 },
+          "note": "Fetch conversion details + affiliate info from FirstPromoter"
+        }
+      },
+      {
+        "id": 4,
+        "module": "http:ActionSendData",
+        "version": 3,
+        "parameters": {
+          "handleErrors": true,
+          "useNewZLibDeCompress": true
+        },
+        "mapper": {
+          "url": "https://firstpromoter.com/api/v1/affiliates/show",
+          "method": "GET",
+          "headers": [
+            {
+              "name": "x-api-key",
+              "value": "{{FIRSTPROMOTER_API_KEY}}"
+            }
+          ],
+          "qs": [
+            {
+              "name": "id",
+              "value": "{{3.body.affiliate.id}}"
+            }
+          ],
+          "bodyType": "raw",
+          "parseResponse": true
+        },
+        "metadata": {
+          "designer": { "x": 900, "y": 0 },
+          "note": "Fetch referring affiliate details"
+        }
+      },
+      {
+        "id": 5,
+        "module": "builtin:Router",
+        "version": 1,
+        "parameters": {},
+        "metadata": {
+          "designer": { "x": 1200, "y": 0 },
+          "note": "Create leads in both CRMs + notify affiliate"
+        },
+        "routes": [
+          {
+            "flow": [
+              {
+                "id": 10,
+                "module": "hubspot:ActionCreateDeal",
+                "version": 1,
+                "parameters": {},
+                "mapper": {
+                  "dealname": "Referral: {{3.body.lead.email}} via {{4.body.profile.first_name}} {{4.body.profile.last_name}}",
+                  "pipeline": "{{HUBSPOT_DEAL_PIPELINE_ID}}",
+                  "dealstage": "{{HUBSPOT_STAGE_NEW_REFERRAL}}",
+                  "amount": "{{3.body.amount}}",
+                  "closedate": "",
+                  "properties": [
+                    {
+                      "name": "referral_source",
+                      "value": "affiliate_firstpromoter"
+                    },
+                    {
+                      "name": "affiliate_id",
+                      "value": "{{4.body.id}}"
+                    },
+                    {
+                      "name": "affiliate_name",
+                      "value": "{{4.body.profile.first_name}} {{4.body.profile.last_name}}"
+                    },
+                    {
+                      "name": "affiliate_ref_code",
+                      "value": "{{4.body.default_ref_id}}"
+                    },
+                    {
+                      "name": "conversion_id",
+                      "value": "{{3.body.id}}"
+                    },
+                    {
+                      "name": "conversion_type",
+                      "value": "{{3.body.type}}"
+                    },
+                    {
+                      "name": "commission_amount",
+                      "value": "{{3.body.commission}}"
+                    },
+                    {
+                      "name": "attribution_method",
+                      "value": "{{3.body.attribution_method}}"
+                    }
+                  ]
+                },
+                "metadata": {
+                  "designer": { "x": 1500, "y": -200 },
+                  "note": "Create deal in HubSpot with full attribution"
+                }
+              },
+              {
+                "id": 11,
+                "module": "hubspot:ActionCreateOrUpdateContact",
+                "version": 1,
+                "parameters": {},
+                "mapper": {
+                  "email": "{{3.body.lead.email}}",
+                  "firstname": "{{3.body.lead.first_name}}",
+                  "lastname": "{{3.body.lead.last_name}}",
+                  "hs_lead_status": "NEW",
+                  "lifecyclestage": "lead",
+                  "properties": [
+                    {
+                      "name": "referral_source",
+                      "value": "affiliate_firstpromoter"
+                    },
+                    {
+                      "name": "referring_affiliate_id",
+                      "value": "{{4.body.id}}"
+                    },
+                    {
+                      "name": "referring_affiliate_name",
+                      "value": "{{4.body.profile.first_name}} {{4.body.profile.last_name}}"
+                    }
+                  ]
+                },
+                "metadata": {
+                  "designer": { "x": 1500, "y": -50 },
+                  "note": "Create/update referred customer contact in HubSpot"
+                }
+              },
+              {
+                "id": 12,
+                "module": "hubspot:ActionAssociateContactWithDeal",
+                "version": 1,
+                "parameters": {},
+                "mapper": {
+                  "contactId": "{{11.id}}",
+                  "dealId": "{{10.id}}"
+                },
+                "metadata": {
+                  "designer": { "x": 1800, "y": -200 },
+                  "note": "Associate lead contact with referral deal"
+                }
+              }
+            ]
+          },
+          {
+            "flow": [
+              {
+                "id": 20,
+                "module": "amocrm:ActionCreateLead",
+                "version": 1,
+                "parameters": {},
+                "mapper": {
+                  "name": "Реферал: {{3.body.lead.email}} от {{4.body.profile.first_name}} {{4.body.profile.last_name}}",
+                  "price": "{{3.body.amount}}",
+                  "status_id": "{{AMOCRM_STATUS_NEW_REFERRAL}}",
+                  "pipeline_id": "{{AMOCRM_PIPELINE_PARTNERS}}",
+                  "tags": ["Реферал", "FirstPromoter"],
+                  "custom_fields": [
+                    {
+                      "field_code": "UTM_SOURCE",
+                      "value": "affiliate_firstpromoter"
+                    },
+                    {
+                      "field_id": "{{AMOCRM_FIELD_AFFILIATE_ID}}",
+                      "value": "{{4.body.id}}"
+                    }
+                  ],
+                  "_embedded": {
+                    "contacts": [
+                      {
+                        "name": "{{3.body.lead.first_name}} {{3.body.lead.last_name}}",
+                        "custom_fields_values": [
+                          {
+                            "field_code": "EMAIL",
+                            "values": [
+                              {
+                                "value": "{{3.body.lead.email}}",
+                                "enum_code": "WORK"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "metadata": {
+                  "designer": { "x": 1500, "y": 200 },
+                  "note": "Create referral lead in amoCRM"
+                }
+              }
+            ]
+          },
+          {
+            "flow": [
+              {
+                "id": 30,
+                "module": "http:ActionSendData",
+                "version": 3,
+                "parameters": {
+                  "handleErrors": true,
+                  "useNewZLibDeCompress": true
+                },
+                "mapper": {
+                  "url": "https://api.telegram.org/bot{{TELEGRAM_BOT_TOKEN}}/sendMessage",
+                  "method": "POST",
+                  "headers": [
+                    {
+                      "name": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "bodyType": "json",
+                  "body": {
+                    "chat_id": "{{4.body.profile.telegram_chat_id}}",
+                    "text": "🎉 Новый реферал!\n\nКто-то перешёл по вашей ссылке и зарегистрировался.\n\n📧 Email: {{3.body.lead.email}}\n💰 Ожидаемая комиссия: ₽{{multiply(3.body.commission, 75)}} (после оплаты)\n\nПродолжайте в том же духе! 💪"
+                  }
+                },
+                "filter": {
+                  "name": "Only if affiliate has Telegram",
+                  "conditions": [
+                    [
+                      {
+                        "a": "{{4.body.profile.telegram_chat_id}}",
+                        "b": "",
+                        "o": "notEqual"
+                      }
+                    ]
+                  ]
+                },
+                "metadata": {
+                  "designer": { "x": 1500, "y": 400 },
+                  "note": "Notify RU affiliate via Telegram DM about new referral"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": 50,
+        "module": "slack:ActionPostMessage",
+        "version": 1,
+        "parameters": {},
+        "mapper": {
+          "channel": "{{SLACK_AFFILIATES_CHANNEL}}",
+          "text": "New referral conversion!",
+          "blocks": [
+            {
+              "type": "section",
+              "text": {
+                "type": "mrkdwn",
+                "text": "*🎯 New Referral Conversion*\n\n*Lead:* {{3.body.lead.email}}\n*Referring affiliate:* {{4.body.profile.first_name}} {{4.body.profile.last_name}} (`{{4.body.default_ref_id}}`)\n*Conversion type:* {{3.body.type}}\n*Amount:* ${{3.body.amount}}\n*Commission:* ${{3.body.commission}} ({{3.body.commission_percent}}%)\n*Attribution:* {{3.body.attribution_method}}\n*CRM leads created:* HubSpot ✅ + amoCRM ✅"
+              }
+            },
+            {
+              "type": "actions",
+              "elements": [
+                {
+                  "type": "button",
+                  "text": {
+                    "type": "plain_text",
+                    "text": "View in FirstPromoter"
+                  },
+                  "url": "https://{{FIRSTPROMOTER_SUBDOMAIN}}.firstpromoter.com/conversions/{{3.body.id}}"
+                }
+              ]
+            }
+          ]
+        },
+        "metadata": {
+          "designer": { "x": 1200, "y": 600 },
+          "note": "Slack notification to #affiliates"
+        }
+      }
+    ],
+    "metadata": {
+      "instant": true,
+      "version": 1,
+      "scenario": {
+        "roundtrips": 1,
+        "maxErrors": 3,
+        "autoCommit": true,
+        "autoCommitTriggerLast": true,
+        "sequential": false,
+        "confidential": false,
+        "dataloss": false,
+        "dlq": false,
+        "freshVariables": false
+      }
+    }
+  }
+}

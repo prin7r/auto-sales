@@ -1,0 +1,119 @@
+version: "3.9"
+
+services:
+  # ── PostgreSQL (content queue + analytics DB) ─────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: seo_tracker_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-seo_tracker}
+      POSTGRES_USER: ${POSTGRES_USER:-seo_tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_production}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-seo_tracker}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── n8n ──────────────────────────────────────────────────────
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: seo_tracker_n8n
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # n8n internal DB
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: n8n_seo
+      DB_POSTGRESDB_USER: ${POSTGRES_USER:-seo_tracker}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_production}
+      # Auth
+      N8N_BASIC_AUTH_ACTIVE: "true"
+      N8N_BASIC_AUTH_USER: ${N8N_BASIC_AUTH_USER:-admin}
+      N8N_BASIC_AUTH_PASSWORD: ${N8N_BASIC_AUTH_PASSWORD:-change_me_in_production}
+      # URLs
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: ${N8N_PORT:-5678}
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678}
+      GENERIC_TIMEZONE: Europe/Moscow
+      # API keys passed to Code/HTTP nodes via $env
+      DATAFORSEO_LOGIN: ${DATAFORSEO_LOGIN}
+      DATAFORSEO_PASSWORD: ${DATAFORSEO_PASSWORD}
+      KEYSSO_API_KEY: ${KEYSSO_API_KEY}
+      YANDEX_OAUTH_TOKEN: ${YANDEX_OAUTH_TOKEN}
+      YANDEX_WEBMASTER_HOST_ID: ${YANDEX_WEBMASTER_HOST_ID}
+      YANDEX_CLOUD_API_KEY: ${YANDEX_CLOUD_API_KEY}
+      YANDEX_GPT_FOLDER_ID: ${YANDEX_GPT_FOLDER_ID}
+      YANDEX_GPT_MODEL: ${YANDEX_GPT_MODEL:-yandexgpt}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-sonnet-4-6}
+      SE_RANKING_API_KEY: ${SE_RANKING_API_KEY}
+      SE_RANKING_PROJECT_ID_EN: ${SE_RANKING_PROJECT_ID_EN}
+      SE_RANKING_PROJECT_ID_RU: ${SE_RANKING_PROJECT_ID_RU}
+      WP_EN_URL: ${WP_EN_URL}
+      WP_EN_USERNAME: ${WP_EN_USERNAME}
+      WP_EN_APP_PASSWORD: ${WP_EN_APP_PASSWORD}
+      WP_EN_AUTHOR_ID: ${WP_EN_AUTHOR_ID:-1}
+      WP_EN_CATEGORY_ID: ${WP_EN_CATEGORY_ID:-1}
+      WP_RU_URL: ${WP_RU_URL}
+      WP_RU_USERNAME: ${WP_RU_USERNAME}
+      WP_RU_APP_PASSWORD: ${WP_RU_APP_PASSWORD}
+      WP_RU_AUTHOR_ID: ${WP_RU_AUTHOR_ID:-1}
+      WP_RU_CATEGORY_ID: ${WP_RU_CATEGORY_ID:-1}
+      INDEXNOW_KEY: ${INDEXNOW_KEY}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-seo_tracker}
+      POSTGRES_USER: ${POSTGRES_USER:-seo_tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_production}
+      ARTICLES_PER_WEEK: ${ARTICLES_PER_WEEK:-4}
+      RU_MIN_WORD_COUNT: ${RU_MIN_WORD_COUNT:-1500}
+      EN_MIN_WORD_COUNT: ${EN_MIN_WORD_COUNT:-2000}
+      REVIEW_MODE: ${REVIEW_MODE:-telegram}
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./prompts:/prompts:ro
+
+  # ── Python scripts runner ────────────────────────────────────
+  scripts:
+    build:
+      context: ./scripts
+      dockerfile: Dockerfile
+    container_name: seo_tracker_scripts
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+    volumes:
+      - ./scripts:/app
+      - ./prompts:/prompts:ro
+    profiles:
+      - scripts
+
+volumes:
+  postgres_data:
+  n8n_data:
+
+networks:
+  default:
+    name: seo_tracker_net

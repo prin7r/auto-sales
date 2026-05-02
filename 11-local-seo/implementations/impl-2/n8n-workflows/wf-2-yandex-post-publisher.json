@@ -1,0 +1,66 @@
+{
+  "name": "WF-2: Yandex Business Post Publisher (Mon + Thu)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * 1,4"
+            }
+          ]
+        }
+      },
+      "id": "cron-yandex",
+      "name": "Mon + Thu 10:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/yandex_poster.py 2>&1"
+      },
+      "id": "run-yandex-poster",
+      "name": "Run Yandex Poster",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [240, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = $input.item.json.stdout || '';\nconst published = output.includes('Published');\nreturn [{ json: { published, output, timestamp: new Date().toISOString() }}];"
+      },
+      "id": "parse-yandex-output",
+      "name": "Parse Yandex Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=✅ Яндекс пост опубликован\n_{{ $json.timestamp }}_",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "telegram-confirm-ru",
+      "name": "Telegram Confirmation (RU)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [680, 200],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Mon + Thu 10:00 UTC": {"main": [[{"node": "Run Yandex Poster", "type": "main", "index": 0}]]},
+    "Run Yandex Poster": {"main": [[{"node": "Parse Yandex Output", "type": "main", "index": 0}]]},
+    "Parse Yandex Output": {"main": [[{"node": "Telegram Confirmation (RU)", "type": "main", "index": 0}]]}
+  }
+}

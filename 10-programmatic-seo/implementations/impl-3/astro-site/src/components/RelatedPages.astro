@@ -1,0 +1,43 @@
+---
+export interface Props {
+  pages: Array<{
+    slug_industry: string;
+    slug_metric: string;
+    metric_label: string;
+    avg_value: number;
+    metric_unit: string;
+  }>;
+  industryLabel: string;
+}
+
+const { pages, industryLabel } = Astro.props;
+
+function formatValue(value: number, unit: string): string {
+  if (unit === 'USD') return `$${Math.round(value).toLocaleString('en-US')}`;
+  if (unit === '%') return `${value.toFixed(1)}%`;
+  if (unit === 'ratio') return `${value.toFixed(1)}:1`;
+  if (unit === 'days') return `${Math.round(value)} days`;
+  return value.toString();
+}
+---
+
+<section class="mt-10">
+  <h2 class="text-xl font-bold text-gray-900 mb-4">
+    More {industryLabel} Benchmarks
+  </h2>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+    {pages.map((page) => (
+      <a
+        href={`/${page.slug_industry}/${page.slug_metric}/`}
+        class="flex items-center justify-between p-4 border border-gray-200 rounded-xl hover:border-blue-300 hover:shadow-sm transition group"
+      >
+        <span class="font-medium text-gray-800 group-hover:text-blue-600 text-sm">
+          {page.metric_label}
+        </span>
+        <span class="text-blue-700 font-bold text-sm ml-4">
+          {formatValue(page.avg_value, page.metric_unit)}
+        </span>
+      </a>
+    ))}
+  </div>
+</section>

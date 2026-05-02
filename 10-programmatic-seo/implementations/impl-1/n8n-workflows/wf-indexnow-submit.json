@@ -1,0 +1,73 @@
+{
+  "name": "pSEO — Yandex IndexNow Submission",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Webhook Trigger (post-deploy)",
+      "type": "n8n-nodes-base.webhook",
+      "webhookId": "pseo-indexnow",
+      "position": [250, 300],
+      "id": "webhook-trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generate list of new URLs to submit to Yandex IndexNow\n// This receives the list of newly published pages from the deploy pipeline\nconst newPages = $input.first().json.new_pages || [];\nconst siteDomain = process.env.SITE_DOMAIN || 'https://your-site.ru';\n\n// IndexNow allows up to 10,000 URLs per request\n// Batch into chunks of 1000 for safety\nconst BATCH_SIZE = 1000;\nconst batches = [];\nfor (let i = 0; i < newPages.length; i += BATCH_SIZE) {\n  batches.push(newPages.slice(i, i + BATCH_SIZE));\n}\n\nif (batches.length === 0) {\n  // Fallback: submit sitemap URL\n  batches.push([`${siteDomain}/sitemap.xml`]);\n}\n\nreturn batches.map(batch => ({\n  json: {\n    host: siteDomain.replace('https://', ''),\n    key: process.env.YANDEX_INDEXNOW_API_KEY,\n    keyLocation: `${siteDomain}/${process.env.YANDEX_INDEXNOW_API_KEY}.txt`,\n    urlList: batch\n  }\n}));"
+      },
+      "name": "Prepare IndexNow Payload",
+      "type": "n8n-nodes-base.code",
+      "position": [450, 300],
+      "id": "prepare-payload"
+    },
+    {
+      "parameters": {
+        "url": "https://yandex.com/indexnow",
+        "method": "POST",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "Content-Type", "value": "application/json" }
+            ]
+          }
+        },
+        "body": {
+          "mode": "json",
+          "jsonBody": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "name": "Yandex IndexNow API",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [650, 300],
+      "id": "indexnow-request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first();\nconst statusCode = response.json.$responseStatusCode || 200;\n\n// IndexNow returns 200 (OK), 202 (Accepted), or 4xx on error\nif (statusCode >= 400) {\n  return [{ json: { status: 'error', code: statusCode, message: response.json } }];\n}\n\nreturn [{ json: {\n  status: 'submitted',\n  http_code: statusCode,\n  url_count: $('Prepare IndexNow Payload').first().json.urlList.length,\n  submitted_at: new Date().toISOString()\n}}];"
+      },
+      "name": "Log Submission Result",
+      "type": "n8n-nodes-base.code",
+      "position": [850, 300],
+      "id": "log-result"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot={{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_CHAT_ID }}\",\n  \"text\": \"✅ pSEO IndexNow: {{ $json.url_count }} URLs submitted to Yandex (HTTP {{ $json.http_code }})\\n🕐 {{ $json.submitted_at }}\",\n  \"parse_mode\": \"HTML\"\n}"
+        }
+      },
+      "name": "Telegram — Submit Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1050, 300],
+      "id": "telegram-notify"
+    }
+  ],
+  "connections": {
+    "Webhook Trigger (post-deploy)": { "main": [[{ "node": "Prepare IndexNow Payload", "type": "main", "index": 0 }]] },
+    "Prepare IndexNow Payload": { "main": [[{ "node": "Yandex IndexNow API", "type": "main", "index": 0 }]] },
+    "Yandex IndexNow API": { "main": [[{ "node": "Log Submission Result", "type": "main", "index": 0 }]] },
+    "Log Submission Result": { "main": [[{ "node": "Telegram — Submit Notification", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

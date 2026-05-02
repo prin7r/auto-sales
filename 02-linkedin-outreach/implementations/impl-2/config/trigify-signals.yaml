@@ -1,0 +1,110 @@
+# Trigify Signal Configuration
+# Configure these monitors in your Trigify dashboard
+# Each signal fires a webhook to Zapier → Expandi
+
+signals:
+
+  # ── Signal A: Job Changes ─────────────────────────────────────────────────────
+  # Detects new CMOs/VP Marketing joining ICP companies
+  job_change:
+    name: "New Marketing Leader at ICP Company"
+    type: job_change
+    filters:
+      roles:
+        - "CMO"
+        - "Chief Marketing Officer"
+        - "VP Marketing"
+        - "VP of Marketing"
+        - "Head of Marketing"
+        - "Marketing Director"
+        - "Head of Growth"
+        - "Marketing Analytics Lead"
+        - "Head of Marketing Analytics"
+        - "Director of Analytics"
+      company_filters:
+        min_employees: 50
+        max_employees: 2000
+        industries:
+          - "Software"
+          - "SaaS"
+          - "E-commerce"
+          - "Financial Services"
+          - "Marketing & Advertising"
+          - "Technology"
+          - "Retail"
+          - "Healthcare Technology"
+        # Exclude: consumer goods, B2C retail, restaurants
+    output:
+      webhook_url: "${ZAPIER_TRIGIFY_TO_EXPANDI_WEBHOOK}"
+      target_campaign: signal_job_change
+      include_fields:
+        - linkedin_url
+        - full_name
+        - new_company
+        - new_title
+        - previous_company
+        - signal_date
+
+  # ── Signal B: Post Engagement ─────────────────────────────────────────────────
+  # Tracks who engages with your posts and competitor analytics content
+  post_engagement:
+    name: "Post Engagement — Analytics Content"
+    type: post_engagement
+    monitor_posts:
+      # Your own posts (add LinkedIn post URLs after publishing)
+      own_posts: []
+      # Competitor posts to monitor (analytics software companies)
+      competitor_posts:
+        - "https://www.linkedin.com/posts/hubspot_marketing-analytics"
+        - "https://www.linkedin.com/posts/google-analytics"
+        - "https://www.linkedin.com/posts/tableau"
+        # Add specific post URLs from Google Analytics, Mixpanel, Looker, etc.
+    filters:
+      engagement_types:
+        - "like"
+        - "celebrate"
+        - "comment"
+      role_filter:
+        - "CMO"
+        - "VP Marketing"
+        - "Marketing Director"
+        - "Head of Analytics"
+        - "Growth Lead"
+      company_size_min: 50
+    output:
+      webhook_url: "${ZAPIER_TRIGIFY_TO_EXPANDI_WEBHOOK}"
+      target_campaign: post_engagement
+      include_fields:
+        - linkedin_url
+        - full_name
+        - company
+        - title
+        - post_url
+        - engagement_type
+
+  # ── Signal C: Hiring Intent ────────────────────────────────────────────────────
+  # Companies actively hiring analytics roles = have budget and pain
+  hiring_intent:
+    name: "Company Hiring Analytics Roles"
+    type: job_posting
+    keywords:
+      - "marketing analyst"
+      - "growth analytics"
+      - "marketing data analyst"
+      - "marketing operations analyst"
+      - "attribution analyst"
+      - "performance marketing analyst"
+    company_filters:
+      min_employees: 50
+      max_employees: 1000
+    routing:
+      # This signal doesn't auto-add to Expandi — sends to review queue instead
+      # You manually select best-fit companies and add CMO to Campaign A
+      webhook_url: "${ZAPIER_TRIGIFY_TO_EXPANDI_WEBHOOK}"
+      target_campaign: cold_icp
+      manual_review: true
+      include_fields:
+        - company_name
+        - company_linkedin_url
+        - job_posting_url
+        - posted_date

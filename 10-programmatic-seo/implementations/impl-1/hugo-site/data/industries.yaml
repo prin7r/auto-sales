@@ -1,0 +1,162 @@
+# 200 Russian industry segments for programmatic SEO cross-product
+# Format: id | name_ru | name_en | slug | category
+industries:
+  - id: retail-food
+    name_ru: "Продуктовый ритейл"
+    name_en: "Food Retail"
+    slug: produktovyy-riteyl
+    category: retail
+    avg_marketing_budget_pct: 2.1
+    avg_cac_rub: 1200
+
+  - id: retail-fashion
+    name_ru: "Фэшн ритейл"
+    name_en: "Fashion Retail"
+    slug: feshn-riteyl
+    category: retail
+    avg_marketing_budget_pct: 8.5
+    avg_cac_rub: 3500
+
+  - id: saas-b2b
+    name_ru: "B2B SaaS"
+    name_en: "B2B SaaS"
+    slug: b2b-saas
+    category: technology
+    avg_marketing_budget_pct: 25.0
+    avg_cac_rub: 45000
+
+  - id: saas-b2c
+    name_ru: "B2C SaaS"
+    name_en: "B2C SaaS"
+    slug: b2c-saas
+    category: technology
+    avg_marketing_budget_pct: 35.0
+    avg_cac_rub: 8000
+
+  - id: ecommerce-general
+    name_ru: "Интернет-торговля"
+    name_en: "E-commerce"
+    slug: internet-torgovlya
+    category: ecommerce
+    avg_marketing_budget_pct: 12.0
+    avg_cac_rub: 900
+
+  - id: banking-retail
+    name_ru: "Розничный банкинг"
+    name_en: "Retail Banking"
+    slug: roznichnyy-banking
+    category: finance
+    avg_marketing_budget_pct: 4.5
+    avg_cac_rub: 2800
+
+  - id: insurance
+    name_ru: "Страхование"
+    name_en: "Insurance"
+    slug: strakhovanie
+    category: finance
+    avg_marketing_budget_pct: 6.0
+    avg_cac_rub: 5200
+
+  - id: real-estate-dev
+    name_ru: "Застройщики"
+    name_en: "Real Estate Development"
+    slug: zastroysshchiki
+    category: real_estate
+    avg_marketing_budget_pct: 3.5
+    avg_cac_rub: 85000
+
+  - id: healthcare-clinics
+    name_ru: "Частные клиники"
+    name_en: "Private Clinics"
+    slug: chastnye-kliniki
+    category: healthcare
+    avg_marketing_budget_pct: 7.0
+    avg_cac_rub: 2100
+
+  - id: edtech
+    name_ru: "Образовательные технологии"
+    name_en: "EdTech"
+    slug: obrazovatelnye-tekhnologii
+    category: education
+    avg_marketing_budget_pct: 30.0
+    avg_cac_rub: 4500
+
+  - id: logistics
+    name_ru: "Логистика и доставка"
+    name_en: "Logistics and Delivery"
+    slug: logistika-dostavka
+    category: logistics
+    avg_marketing_budget_pct: 3.0
+    avg_cac_rub: 1800
+
+  - id: manufacturing
+    name_ru: "Производство"
+    name_en: "Manufacturing"
+    slug: proizvodstvo
+    category: industrial
+    avg_marketing_budget_pct: 1.5
+    avg_cac_rub: 12000
+
+  - id: auto-dealers
+    name_ru: "Автодилеры"
+    name_en: "Auto Dealers"
+    slug: avtodilery
+    category: automotive
+    avg_marketing_budget_pct: 2.8
+    avg_cac_rub: 35000
+
+  - id: travel-tourism
+    name_ru: "Туризм и путешествия"
+    name_en: "Travel and Tourism"
+    slug: turizm-puteshestviya
+    category: travel
+    avg_marketing_budget_pct: 15.0
+    avg_cac_rub: 3200
+
+  - id: legal-services
+    name_ru: "Юридические услуги"
+    name_en: "Legal Services"
+    slug: yuridicheskie-uslugi
+    category: professional_services
+    avg_marketing_budget_pct: 5.5
+    avg_cac_rub: 18000
+
+  - id: hr-recruiting
+    name_ru: "HR и рекрутинг"
+    name_en: "HR and Recruiting"
+    slug: hr-rekruting
+    category: professional_services
+    avg_marketing_budget_pct: 8.0
+    avg_cac_rub: 7500
+
+  - id: restaurant-qsr
+    name_ru: "Ресторанный бизнес"
+    name_en: "Restaurant QSR"
+    slug: restorannyy-biznes
+    category: food_service
+    avg_marketing_budget_pct: 6.5
+    avg_cac_rub: 850
+
+  - id: fitness
+    name_ru: "Фитнес и wellness"
+    name_en: "Fitness and Wellness"
+    slug: fitnes-wellness
+    category: health_wellness
+    avg_marketing_budget_pct: 12.0
+    avg_cac_rub: 2400
+
+  - id: media-publishing
+    name_ru: "Медиа и издательства"
+    name_en: "Media and Publishing"
+    slug: media-izdatelstva
+    category: media
+    avg_marketing_budget_pct: 20.0
+    avg_cac_rub: 650
+
+  - id: cybersecurity
+    name_ru: "Кибербезопасность"
+    name_en: "Cybersecurity"
+    slug: kiberbezopasnost
+    category: technology
+    avg_marketing_budget_pct: 15.0
+    avg_cac_rub: 95000

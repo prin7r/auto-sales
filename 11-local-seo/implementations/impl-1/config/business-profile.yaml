@@ -1,0 +1,85 @@
+# Master NAP (Name, Address, Phone) Data
+# Single source of truth — sync to all platforms from here
+# Used by: rocketdata-sync.ts, n8n workflows, Search Atlas OTTO
+
+business:
+  name_ru: "Название компании"
+  name_en: "Company Name"
+  legal_name: "ООО «Компания»"
+
+  # Primary contact
+  phone_primary: "+7 (495) 123-45-67"
+  phone_secondary: ""
+  email: "info@company.ru"
+  website: "https://company.ru"
+
+  # Address — must be identical across ALL platforms
+  address:
+    street_ru: "ул. Примерная, д. 1, офис 100"
+    city_ru: "Москва"
+    city_en: "Moscow"
+    region: "Московская область"
+    postal_code: "101000"
+    country: "RU"
+    full_ru: "101000, Россия, Москва, ул. Примерная, д. 1, офис 100"
+
+  # Business category
+  category_ru: "Маркетинговые услуги"
+  category_yandex: "Маркетинговое агентство"
+  category_2gis: "Маркетинговые услуги"
+  category_google: "Marketing Agency"
+
+  # Business hours (Russian format)
+  hours:
+    monday: "09:00-18:00"
+    tuesday: "09:00-18:00"
+    wednesday: "09:00-18:00"
+    thursday: "09:00-18:00"
+    friday: "09:00-18:00"
+    saturday: "closed"
+    sunday: "closed"
+
+  # Description (max 1000 chars for most platforms)
+  description_ru: "B2B маркетинговая аналитика — помогаем компаниям измерять и увеличивать ROI маркетинговых инвестиций. Специализируемся на end-to-end атрибуции, маркетинговых BI-дашбордах и аналитике воронки продаж."
+  description_en: "B2B marketing analytics — helping companies measure and increase marketing ROI. We specialize in end-to-end attribution, marketing BI dashboards, and sales funnel analytics."
+
+  # Social profiles
+  social:
+    vk: "https://vk.com/company_page"
+    telegram: "https://t.me/company_channel"
+    linkedin: "https://linkedin.com/company/company-name"
+
+  # Review platform links
+  review_links:
+    yandex_maps: "https://yandex.ru/maps/org/company/id/reviews/"
+    google_maps: "https://g.page/r/place_id/review"
+    2gis: "https://2gis.ru/company/id/reviews/"
+
+# Platforms to sync via RocketData
+rocketdata_platforms:
+  - yandex_maps
+  - 2gis
+  - zoon
+  - flamp
+  - yell_ru
+  - avito
+  - irecommend
+  - prodoctorov  # if healthcare
+  - profi_ru
+
+# Search Atlas OTTO configuration reference
+otto_config:
+  # Business context for AI post generation
+  business_type: "B2B SaaS / Analytics"
+  target_audience: "Marketing directors, CMOs, B2B companies"
+  posting_topics:
+    - "Marketing ROI benchmarks"
+    - "Analytics case studies"
+    - "Marketing attribution insights"
+    - "Industry data and statistics"
+    - "Tool comparisons and recommendations"
+  posting_tone: "Professional, data-driven, authoritative"
+  posting_frequency: "2x per week"
+  review_response_tone: "Professional and personalized"
+  include_business_hours: true
+  include_special_offers: false  # B2B doesn't run consumer promotions

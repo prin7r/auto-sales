@@ -1,0 +1,94 @@
+{
+  "name": "V6 — CRM Attribution Webhooks (HubSpot + amoCRM)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v6/hubspot-deal-closed",
+        "responseMode": "responseNode"
+      },
+      "id": "webhook-hubspot",
+      "name": "HubSpot Deal Closed Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "position": [240, 200],
+      "notes": "Configure HubSpot Workflow: trigger on Dealstage = Closed Won → POST to this URL"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "v6/amocrm-lead-status",
+        "responseMode": "responseNode"
+      },
+      "id": "webhook-amocrm",
+      "name": "amoCRM Lead Status Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "position": [240, 400],
+      "notes": "Configure amoCRM Webhooks: trigger on lead status change → POST to this URL"
+    },
+    {
+      "parameters": {
+        "command": "=python3 -c \"\nimport json, sys, subprocess, tempfile, os\npayload = json.loads('''{{ JSON.stringify($json.body || $json) | replace(\"'\", \"'\\\"'\\\"'\") }}''')\nresult = subprocess.run(\n    ['python3', '/app/scripts/hubspot_sync.py', '--deal-id', str(payload.get('objectId',''))],\n    capture_output=True, text=True\n)\nprint(result.stdout)\n\""
+      },
+      "id": "exec-hubspot-sync",
+      "name": "Process HubSpot Deal",
+      "type": "n8n-nodes-base.executeCommand",
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "command": "=python3 -c \"\nimport json, sys, subprocess\npayload = json.loads('''{{ JSON.stringify($json.body || $json) | replace(\"'\", \"'\\\"'\\\"'\") }}''')\nleads = payload.get('leads', {}).get('status', [])\nresults = []\nfor lead in leads:\n    lead_id = str(lead.get('id', ''))\n    if lead_id:\n        result = subprocess.run(\n            ['python3', '/app/scripts/amocrm_sync.py', '--lead-id', lead_id],\n            capture_output=True, text=True\n        )\n        try:\n            results.append(json.loads(result.stdout))\n        except:\n            results.append({'error': result.stderr[:200]})\nprint(json.dumps(results))\n\""
+      },
+      "id": "exec-amocrm-sync",
+      "name": "Process amoCRM Lead",
+      "type": "n8n-nodes-base.executeCommand",
+      "position": [460, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '{}';\ntry { return [{ json: JSON.parse(stdout) }]; } catch(e) { return [{ json: { raw: stdout.slice(0,500) } }]; }"
+      },
+      "id": "parse-hubspot-result",
+      "name": "Parse HubSpot Result",
+      "type": "n8n-nodes-base.code",
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '[]';\ntry { return [{ json: { results: JSON.parse(stdout) } }]; } catch(e) { return [{ json: { raw: stdout.slice(0,500) } }]; }"
+      },
+      "id": "parse-amocrm-result",
+      "name": "Parse amoCRM Result",
+      "type": "n8n-nodes-base.code",
+      "position": [680, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\": \"ok\", \"result\": {{ JSON.stringify($json) }}}"
+      },
+      "id": "respond-hubspot",
+      "name": "Respond to HubSpot",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\": \"ok\", \"results\": {{ JSON.stringify($json.results) }}}"
+      },
+      "id": "respond-amocrm",
+      "name": "Respond to amoCRM",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [900, 400]
+    }
+  ],
+  "connections": {
+    "HubSpot Deal Closed Webhook": {"main": [[{"node": "Process HubSpot Deal", "type": "main", "index": 0}]]},
+    "amoCRM Lead Status Webhook": {"main": [[{"node": "Process amoCRM Lead", "type": "main", "index": 0}]]},
+    "Process HubSpot Deal": {"main": [[{"node": "Parse HubSpot Result", "type": "main", "index": 0}]]},
+    "Process amoCRM Lead": {"main": [[{"node": "Parse amoCRM Result", "type": "main", "index": 0}]]},
+    "Parse HubSpot Result": {"main": [[{"node": "Respond to HubSpot", "type": "main", "index": 0}]]},
+    "Parse amoCRM Result": {"main": [[{"node": "Respond to amoCRM", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"}
+}

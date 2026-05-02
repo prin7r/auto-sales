@@ -1,0 +1,349 @@
+{
+  "name": "FP-S1: New Affiliate → Dual CRM Routing",
+  "description": "Triggered when a new affiliate registers in FirstPromoter. Routes Russian affiliates to amoCRM + Telegram, global affiliates to HubSpot + Email. Includes deduplication check.",
+  "version": 2,
+  "metadata": {
+    "version": 1,
+    "scenario_name": "FP-S1: New Affiliate → Dual CRM Routing",
+    "tags": ["firstpromoter", "affiliates", "crm", "onboarding"]
+  },
+  "blueprint": {
+    "flow": [
+      {
+        "id": 1,
+        "module": "gateway:CustomWebHook",
+        "version": 2,
+        "parameters": {
+          "hook": "{{REPLACE_WITH_WEBHOOK_ID_AFTER_IMPORT}}",
+          "maxResults": 1
+        },
+        "metadata": {
+          "designer": { "x": 0, "y": 0 },
+          "restore": {
+            "hook": {
+              "label": "FirstPromoter: New Affiliate"
+            }
+          },
+          "parameters": [
+            {
+              "name": "hook",
+              "type": "hook:gateway-webhook",
+              "label": "Webhook",
+              "required": true
+            }
+          ]
+        },
+        "routes": null
+      },
+      {
+        "id": 2,
+        "module": "builtin:BasicFeeder",
+        "version": 1,
+        "parameters": {},
+        "filter": {
+          "name": "Only affiliate.created events",
+          "conditions": [
+            [
+              {
+                "a": "{{1.event}}",
+                "b": "affiliate.created",
+                "o": "equal"
+              }
+            ]
+          ]
+        },
+        "metadata": {
+          "designer": { "x": 300, "y": 0 },
+          "note": "Filter: only process affiliate.created webhook events"
+        }
+      },
+      {
+        "id": 3,
+        "module": "http:ActionSendData",
+        "version": 3,
+        "parameters": {
+          "handleErrors": true,
+          "useNewZLibDeCompress": true
+        },
+        "mapper": {
+          "url": "https://firstpromoter.com/api/v1/affiliates/show",
+          "method": "GET",
+          "headers": [
+            {
+              "name": "x-api-key",
+              "value": "{{FIRSTPROMOTER_API_KEY}}"
+            }
+          ],
+          "qs": [
+            {
+              "name": "id",
+              "value": "{{1.data.id}}"
+            }
+          ],
+          "bodyType": "raw",
+          "parseResponse": true
+        },
+        "metadata": {
+          "designer": { "x": 600, "y": 0 },
+          "note": "Fetch full affiliate details from FirstPromoter API"
+        }
+      },
+      {
+        "id": 4,
+        "module": "builtin:Router",
+        "version": 1,
+        "parameters": {},
+        "metadata": {
+          "designer": { "x": 900, "y": 0 },
+          "note": "Route by country: RU → amoCRM, other → HubSpot"
+        },
+        "routes": [
+          {
+            "flow": [
+              {
+                "id": 10,
+                "module": "amocrm:ActionCreateContact",
+                "version": 1,
+                "parameters": {},
+                "filter": {
+                  "name": "Russian affiliate (country = RU)",
+                  "conditions": [
+                    [
+                      {
+                        "a": "{{3.body.profile.country}}",
+                        "b": "RU",
+                        "o": "equal"
+                      }
+                    ],
+                    [
+                      {
+                        "a": "{{3.body.profile.currency}}",
+                        "b": "RUB",
+                        "o": "equal"
+                      }
+                    ]
+                  ]
+                },
+                "mapper": {
+                  "name": "{{3.body.profile.first_name}} {{3.body.profile.last_name}}",
+                  "email": "{{3.body.email}}",
+                  "phone": "{{3.body.profile.phone}}",
+                  "tags": ["Партнер", "FirstPromoter"],
+                  "custom_fields": [
+                    {
+                      "field_id": "{{AMOCRM_FIELD_AFFILIATE_ID}}",
+                      "value": "{{3.body.id}}"
+                    },
+                    {
+                      "field_id": "{{AMOCRM_FIELD_REF_CODE}}",
+                      "value": "{{3.body.default_ref_id}}"
+                    },
+                    {
+                      "field_id": "{{AMOCRM_FIELD_COMMISSION_RATE}}",
+                      "value": "20"
+                    }
+                  ]
+                },
+                "metadata": {
+                  "designer": { "x": 1200, "y": -200 },
+                  "note": "Create partner contact in amoCRM (RU affiliates)"
+                }
+              },
+              {
+                "id": 11,
+                "module": "http:ActionSendData",
+                "version": 3,
+                "parameters": {
+                  "handleErrors": true,
+                  "useNewZLibDeCompress": true
+                },
+                "mapper": {
+                  "url": "https://api.telegram.org/bot{{TELEGRAM_BOT_TOKEN}}/sendMessage",
+                  "method": "POST",
+                  "headers": [
+                    {
+                      "name": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "bodyType": "json",
+                  "body": {
+                    "chat_id": "{{TELEGRAM_PARTNER_CHANNEL_ID}}",
+                    "text": "👋 Новый партнёр присоединился к программе!\n\n👤 {{3.body.profile.first_name}} {{3.body.profile.last_name}}\n📧 {{3.body.email}}\n🔗 Реферальная ссылка: {{3.body.default_ref_id}}\n💰 Комиссия: 20% в течение 12 месяцев\n\nДобро пожаловать! 🎉",
+                    "parse_mode": "HTML"
+                  }
+                },
+                "metadata": {
+                  "designer": { "x": 1500, "y": -200 },
+                  "note": "Send welcome message to Telegram partner channel"
+                }
+              },
+              {
+                "id": 12,
+                "module": "http:ActionSendData",
+                "version": 3,
+                "parameters": {
+                  "handleErrors": true,
+                  "useNewZLibDeCompress": true
+                },
+                "mapper": {
+                  "url": "https://api.telegram.org/bot{{TELEGRAM_BOT_TOKEN}}/sendMessage",
+                  "method": "POST",
+                  "headers": [
+                    {
+                      "name": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "bodyType": "json",
+                  "body": {
+                    "chat_id": "{{3.body.email}}",
+                    "text": "Добро пожаловать в партнёрскую программу! 🎉\n\nВаша уникальная реферальная ссылка:\nhttps://yourproduct.com?fpr={{3.body.default_ref_id}}\n\nКомиссия: 20% от стоимости подписки каждого привлечённого клиента в течение 12 месяцев.\n\nПартнёрский кабинет: https://partners.yourcompany.com\n\nЕсли возникнут вопросы — пишите сюда. Удачи! 💪",
+                    "parse_mode": "HTML"
+                  }
+                },
+                "metadata": {
+                  "designer": { "x": 1500, "y": -350 },
+                  "note": "Send personal Telegram DM to new RU affiliate (if they provided Telegram handle)"
+                }
+              }
+            ]
+          },
+          {
+            "flow": [
+              {
+                "id": 20,
+                "module": "hubspot:ActionCreateContact",
+                "version": 1,
+                "parameters": {},
+                "filter": {
+                  "name": "Global affiliate (country != RU)",
+                  "conditions": [
+                    [
+                      {
+                        "a": "{{3.body.profile.country}}",
+                        "b": "RU",
+                        "o": "notEqual"
+                      }
+                    ]
+                  ]
+                },
+                "mapper": {
+                  "firstname": "{{3.body.profile.first_name}}",
+                  "lastname": "{{3.body.profile.last_name}}",
+                  "email": "{{3.body.email}}",
+                  "phone": "{{3.body.profile.phone}}",
+                  "company": "{{3.body.profile.company_name}}",
+                  "hs_lead_status": "NEW",
+                  "lifecyclestage": "other",
+                  "properties": [
+                    {
+                      "name": "firstpromoter_affiliate_id",
+                      "value": "{{3.body.id}}"
+                    },
+                    {
+                      "name": "referral_link",
+                      "value": "https://yourproduct.com?fpr={{3.body.default_ref_id}}"
+                    },
+                    {
+                      "name": "affiliate_tier",
+                      "value": "standard"
+                    },
+                    {
+                      "name": "affiliate_commission_rate",
+                      "value": "20"
+                    },
+                    {
+                      "name": "affiliate_country",
+                      "value": "{{3.body.profile.country}}"
+                    },
+                    {
+                      "name": "affiliate_joined_at",
+                      "value": "{{3.body.created_at}}"
+                    }
+                  ]
+                },
+                "metadata": {
+                  "designer": { "x": 1200, "y": 200 },
+                  "note": "Create partner contact in HubSpot (global affiliates)"
+                }
+              },
+              {
+                "id": 21,
+                "module": "hubspot:ActionAddContactToList",
+                "version": 1,
+                "parameters": {},
+                "mapper": {
+                  "listId": "{{HUBSPOT_CONTACT_LIST_PARTNERS}}",
+                  "contactId": "{{20.id}}"
+                },
+                "metadata": {
+                  "designer": { "x": 1500, "y": 200 },
+                  "note": "Add to HubSpot Partners contact list"
+                }
+              },
+              {
+                "id": 22,
+                "module": "gmail:ActionSendEmail",
+                "version": 1,
+                "parameters": {},
+                "mapper": {
+                  "to": "{{3.body.email}}",
+                  "subject": "Welcome to the Partner Program! Your referral link is ready",
+                  "body": "<h2>Welcome, {{3.body.profile.first_name}}!</h2>\n<p>You're now a partner. Here's your unique referral link:</p>\n<p><strong><a href='https://yourproduct.com?fpr={{3.body.default_ref_id}}'>https://yourproduct.com?fpr={{3.body.default_ref_id}}</a></strong></p>\n<h3>Your Partner Benefits</h3>\n<ul>\n<li>💰 20% recurring commission for 12 months per customer</li>\n<li>📊 Real-time dashboard: <a href='https://partners.yourcompany.com'>partners.yourcompany.com</a></li>\n<li>🎯 90-day cookie attribution</li>\n<li>💳 PayPal payouts (minimum $50)</li>\n</ul>\n<h3>What to do next</h3>\n<ol>\n<li>Share your referral link with your network</li>\n<li>Log in to your partner dashboard to track clicks and commissions</li>\n<li>Reply to this email if you need marketing materials</li>\n</ol>\n<p>Good luck! 🚀</p>",
+                  "contentType": "html",
+                  "from": "{{FROM_EMAIL_EN}}"
+                },
+                "metadata": {
+                  "designer": { "x": 1500, "y": 350 },
+                  "note": "Send English welcome email to global affiliate"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": 30,
+        "module": "slack:ActionPostMessage",
+        "version": 1,
+        "parameters": {},
+        "mapper": {
+          "channel": "{{SLACK_AFFILIATES_CHANNEL}}",
+          "text": "🆕 New affiliate registered",
+          "blocks": [
+            {
+              "type": "section",
+              "text": {
+                "type": "mrkdwn",
+                "text": "*New affiliate registered* via FirstPromoter\n\n*Name:* {{3.body.profile.first_name}} {{3.body.profile.last_name}}\n*Email:* {{3.body.email}}\n*Country:* {{3.body.profile.country}}\n*Ref code:* `{{3.body.default_ref_id}}`\n*CRM:* {{if(3.body.profile.country == \"RU\", \"amoCRM ✅\", \"HubSpot ✅\")}}"
+              }
+            }
+          ]
+        },
+        "metadata": {
+          "designer": { "x": 1200, "y": 500 },
+          "note": "Notify #affiliates Slack channel for both RU and global"
+        }
+      }
+    ],
+    "metadata": {
+      "instant": true,
+      "version": 1,
+      "scenario": {
+        "roundtrips": 1,
+        "maxErrors": 3,
+        "autoCommit": true,
+        "autoCommitTriggerLast": true,
+        "sequential": false,
+        "confidential": false,
+        "dataloss": false,
+        "dlq": false,
+        "freshVariables": false
+      },
+      "designer": {
+        "orphans": []
+      }
+    }
+  }
+}

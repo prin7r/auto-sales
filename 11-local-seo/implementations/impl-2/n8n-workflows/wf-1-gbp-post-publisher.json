@@ -1,0 +1,66 @@
+{
+  "name": "WF-1: GBP Post Publisher (Tue + Fri)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 2,5"
+            }
+          ]
+        }
+      },
+      "id": "cron-gbp",
+      "name": "Tue + Fri 09:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/gbp_poster.py 2>&1"
+      },
+      "id": "run-gbp-poster",
+      "name": "Run GBP Poster",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [240, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = $input.item.json.stdout || '';\nconst published = output.includes('Published successfully');\nconst idMatch = output.match(/ID: (.+)/);\nreturn [{ json: { published, external_id: idMatch?.[1] || '', output, timestamp: new Date().toISOString() }}];"
+      },
+      "id": "parse-gbp-output",
+      "name": "Parse GBP Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=✅ GBP post published\n_{{ $json.timestamp }}_",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "telegram-confirm",
+      "name": "Telegram Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [680, 200],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Tue + Fri 09:00 UTC": {"main": [[{"node": "Run GBP Poster", "type": "main", "index": 0}]]},
+    "Run GBP Poster": {"main": [[{"node": "Parse GBP Output", "type": "main", "index": 0}]]},
+    "Parse GBP Output": {"main": [[{"node": "Telegram Confirmation", "type": "main", "index": 0}]]}
+  }
+}

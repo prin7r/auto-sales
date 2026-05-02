@@ -1,0 +1,104 @@
+version: "3.9"
+
+# =============================================================================
+# Referral impl-3: n8n + YooKassa + amoCRM + Telegram
+# Full self-hosted stack
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # PostgreSQL — partner database, referral ledger, payout audit log
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: referral_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-referral}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-this}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./schemas/database.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports:
+      - "127.0.0.1:5432:5432"  # Only expose to localhost
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-referral}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # n8n — full referral engine
+  # ---------------------------------------------------------------------------
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: referral_n8n
+    restart: unless-stopped
+    environment:
+      - N8N_HOST=0.0.0.0
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=${N8N_WEBHOOK_BASE_URL:-http://localhost:5678}
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=${POSTGRES_DB:-referral}
+      - DB_POSTGRESDB_USER=${POSTGRES_USER:-postgres}
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD:-change-this}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=720
+      # Pass all env vars for use in workflows via $env
+      - AMOCRM_DOMAIN=${AMOCRM_DOMAIN}
+      - AMOCRM_ACCESS_TOKEN=${AMOCRM_ACCESS_TOKEN}
+      - AMOCRM_CONTACT_FIELD_REF_CODE=${AMOCRM_CONTACT_FIELD_REF_CODE}
+      - AMOCRM_CONTACT_FIELD_PARTNER_ID=${AMOCRM_CONTACT_FIELD_PARTNER_ID}
+      - AMOCRM_LEAD_FIELD_REF_CODE=${AMOCRM_LEAD_FIELD_REF_CODE}
+      - AMOCRM_CLOSED_WON_PIPELINE_ID=${AMOCRM_CLOSED_WON_PIPELINE_ID}
+      - AMOCRM_CLOSED_WON_STAGE_ID=${AMOCRM_CLOSED_WON_STAGE_ID}
+      - YOOKASSA_SHOP_ID=${YOOKASSA_SHOP_ID}
+      - YOOKASSA_SECRET_KEY=${YOOKASSA_SECRET_KEY}
+      - YOOKASSA_TEST_MODE=${YOOKASSA_TEST_MODE:-1}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_PARTNERS_CHANNEL_ID=${TELEGRAM_PARTNERS_CHANNEL_ID}
+      - TELEGRAM_ALERT_CHAT_ID=${TELEGRAM_ALERT_CHAT_ID}
+      - RESEND_API_KEY=${RESEND_API_KEY}
+      - EMAIL_FROM=${EMAIL_FROM}
+      - EMAIL_FROM_NAME=${EMAIL_FROM_NAME}
+      - COMPANY_NAME=${COMPANY_NAME:-Your Company}
+      - COMPANY_WEBSITE=${COMPANY_WEBSITE}
+      - PARTNER_LANDING_URL=${PARTNER_LANDING_URL}
+      - COMMISSION_TIER_PARTNER=${COMMISSION_TIER_PARTNER:-15}
+      - COMMISSION_TIER_SILVER=${COMMISSION_TIER_SILVER:-17}
+      - COMMISSION_TIER_GOLD=${COMMISSION_TIER_GOLD:-20}
+      - DATABASE_URL=${DATABASE_URL}
+    volumes:
+      - n8n_data:/home/node/.n8n
+    ports:
+      - "5678:5678"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------------------
+  # Landing page — static nginx server for partner signup form
+  # ---------------------------------------------------------------------------
+  landing:
+    image: nginx:alpine
+    container_name: referral_landing
+    restart: unless-stopped
+    volumes:
+      - ./landing-page:/usr/share/nginx/html:ro
+    ports:
+      - "8080:80"
+
+volumes:
+  postgres_data:
+    driver: local
+  n8n_data:
+    driver: local
+
+networks:
+  default:
+    name: referral_network

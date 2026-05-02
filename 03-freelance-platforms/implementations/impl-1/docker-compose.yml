@@ -1,0 +1,115 @@
+version: "3.8"
+
+# =============================================================================
+# impl-1: n8n Multi-Platform Freelance Lead Monitor — Self-Hosted Stack
+# =============================================================================
+# Usage:
+#   cp .env.example .env && nano .env
+#   docker-compose up -d
+#   docker-compose logs -f n8n
+#   Open http://localhost:5678
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # n8n workflow engine
+  # ---------------------------------------------------------------------------
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.88.0
+    container_name: freelance-monitor-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      # Auth
+      - N8N_BASIC_AUTH_ACTIVE=${N8N_BASIC_AUTH_ACTIVE:-true}
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD:-changeme}
+      # Encryption
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      # Network
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=${N8N_PROTOCOL:-http}
+      - WEBHOOK_URL=${WEBHOOK_URL:-http://localhost:5678}
+      # Timezone
+      - GENERIC_TIMEZONE=Europe/Moscow
+      # Telemetry off
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_VERSION_NOTIFICATIONS_ENABLED=false
+      - N8N_HIRING_BANNER_ENABLED=false
+      # Execution settings
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=168
+      - EXECUTIONS_DATA_SAVE_ON_ERROR=all
+      - EXECUTIONS_DATA_SAVE_ON_SUCCESS=none
+      - EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS=true
+      # External secrets passthrough (available as env vars in n8n expressions)
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - GOOGLE_SHEET_ID=${GOOGLE_SHEET_ID}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./workflow.json:/tmp/workflow.json:ro
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:5678/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - freelance-monitor
+
+  # ---------------------------------------------------------------------------
+  # Optional: PostgreSQL for high-volume dedup (replace Google Sheets for >500 jobs/day)
+  # Comment out if using Google Sheets only
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: freelance-monitor-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: freelance_leads
+      POSTGRES_USER: leads_user
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-leads_password_change_me}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./schemas/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leads_user -d freelance_leads"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - freelance-monitor
+    profiles:
+      - postgres  # Only starts with: docker-compose --profile postgres up -d
+
+  # ---------------------------------------------------------------------------
+  # Optional: Redis for caching and rate limiting
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: freelance-monitor-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    networks:
+      - freelance-monitor
+    profiles:
+      - postgres  # Start alongside postgres
+
+volumes:
+  n8n_data:
+    name: freelance_monitor_n8n_data
+  postgres_data:
+    name: freelance_monitor_postgres_data
+  redis_data:
+    name: freelance_monitor_redis_data
+
+networks:
+  freelance-monitor:
+    name: freelance_monitor_network
+    driver: bridge

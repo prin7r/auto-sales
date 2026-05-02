@@ -1,0 +1,935 @@
+{
+  "name": "Freelance Lead Monitor — n8n Multi-Platform",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Every 30 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 400]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-sheet-id",
+              "name": "SHEET_ID",
+              "value": "={{ $env.GOOGLE_SHEET_ID }}",
+              "type": "string"
+            },
+            {
+              "id": "cfg-seen-tab",
+              "name": "SHEET_SEEN_TAB",
+              "value": "jobs_seen",
+              "type": "string"
+            },
+            {
+              "id": "cfg-log-tab",
+              "name": "SHEET_LOG_TAB",
+              "value": "jobs_log",
+              "type": "string"
+            },
+            {
+              "id": "cfg-proposals-tab",
+              "name": "SHEET_PROPOSALS_TAB",
+              "value": "proposals",
+              "type": "string"
+            },
+            {
+              "id": "cfg-threshold",
+              "name": "SCORE_THRESHOLD",
+              "value": 7,
+              "type": "number"
+            },
+            {
+              "id": "cfg-max-jobs",
+              "name": "MAX_JOBS_PER_RUN",
+              "value": 50,
+              "type": "number"
+            },
+            {
+              "id": "cfg-chat-id",
+              "name": "TELEGRAM_CHAT_ID",
+              "value": "={{ $env.TELEGRAM_CHAT_ID }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "config-node",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [460, 400]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.VOLLNA_RSS_URL }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "fetch-vollna-upwork",
+      "name": "Fetch Vollna (Upwork)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 200]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.FREELANCER_RSS_URL }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "fetch-freelancer",
+      "name": "Fetch Freelancer.com",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 340]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GURU_RSS_URL }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "fetch-guru",
+      "name": "Fetch Guru.com",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 480]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.PPH_RSS_URL }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "fetch-pph",
+      "name": "Fetch PeoplePerHour",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 620]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse RSS XML from all 4 platforms into unified job objects\n// Input: items from 4 HTTP nodes merged\n\nconst parseXML = (xmlText, platform) => {\n  const jobs = [];\n  \n  // Extract items from RSS XML using regex (n8n has no native XML parser in Code node)\n  const itemRegex = /<item>([\\s\\S]*?)<\\/item>/g;\n  let match;\n  \n  while ((match = itemRegex.exec(xmlText)) !== null) {\n    const item = match[1];\n    \n    const getTag = (tag) => {\n      const r = new RegExp(`<${tag}[^>]*><!\\\\[CDATA\\\\[([\\\\s\\\\S]*?)\\\\]\\\\]><\\/${tag}>|<${tag}[^>]*>([^<]*)<\\/${tag}>`, 'i');\n      const m = r.exec(item);\n      return m ? (m[1] || m[2] || '').trim() : '';\n    };\n    \n    const title = getTag('title');\n    const link = getTag('link') || getTag('guid');\n    const description = getTag('description');\n    const pubDate = getTag('pubDate') || getTag('dc:date') || new Date().toISOString();\n    const budget = getTag('budget') || getTag('price') || '';\n    const category = getTag('category') || '';\n    \n    if (!title || !link) continue;\n    \n    // Generate stable job ID for dedup\n    const jobId = platform + '_' + Buffer.from(link).toString('base64').slice(0, 20);\n    \n    jobs.push({\n      job_id: jobId,\n      platform: platform,\n      title: title.substring(0, 200),\n      url: link,\n      description: description.replace(/<[^>]+>/g, ' ').substring(0, 2000),\n      budget: budget,\n      category: category,\n      published_at: pubDate,\n      fetched_at: new Date().toISOString()\n    });\n  }\n  \n  return jobs;\n};\n\n// Get the raw XML texts from upstream nodes\n// In n8n, when multiple nodes feed into one, items come in sequence\nconst results = [];\n\nfor (const item of $input.all()) {\n  const body = item.json.data || item.json.body || '';\n  const platform = item.json._platform || 'unknown';\n  const parsed = parseXML(String(body), platform);\n  results.push(...parsed);\n}\n\n// Return each job as a separate n8n item\nreturn results.map(job => ({ json: job }));"
+      },
+      "id": "parse-rss-feeds",
+      "name": "Parse RSS Feeds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Tag each item with its platform before merge\n// This runs on each feed separately via Execute Once disabled\nconst platform = $node.name.includes('Upwork') ? 'upwork'\n  : $node.name.includes('Freelancer') ? 'freelancer'\n  : $node.name.includes('Guru') ? 'guru'\n  : 'pph';\n\nreturn $input.all().map(item => ({\n  json: { ...item.json, _platform: platform, data: item.json }\n}));"
+      },
+      "id": "tag-upwork",
+      "name": "Tag Upwork",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const platform = 'freelancer';\nreturn $input.all().map(item => ({\n  json: { ...item.json, _platform: platform, data: item.json }\n}));"
+      },
+      "id": "tag-freelancer",
+      "name": "Tag Freelancer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "const platform = 'guru';\nreturn $input.all().map(item => ({\n  json: { ...item.json, _platform: platform, data: item.json }\n}));"
+      },
+      "id": "tag-guru",
+      "name": "Tag Guru",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 480]
+    },
+    {
+      "parameters": {
+        "jsCode": "const platform = 'pph';\nreturn $input.all().map(item => ({\n  json: { ...item.json, _platform: platform, data: item.json }\n}));"
+      },
+      "id": "tag-pph",
+      "name": "Tag PPH",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 620]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineAll",
+        "options": {}
+      },
+      "id": "merge-feeds",
+      "name": "Merge All Feeds",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [1060, 400]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.SHEET_SEEN_TAB }}",
+          "mode": "name"
+        },
+        "options": {
+          "returnAllMatches": true
+        }
+      },
+      "id": "read-seen-jobs",
+      "name": "Read Seen Jobs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1260, 400],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-cred",
+          "name": "Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deduplicate: filter out jobs already in jobs_seen sheet\nconst seenRows = $('Read Seen Jobs').all().map(item => item.json.job_id).filter(Boolean);\nconst seenSet = new Set(seenRows);\n\nconst allJobs = $('Parse RSS Feeds').all();\nconst newJobs = allJobs.filter(item => !seenSet.has(item.json.job_id));\n\n// Limit to MAX_JOBS_PER_RUN to avoid overload\nconst maxJobs = $('Config').first().json.MAX_JOBS_PER_RUN || 50;\nconst limited = newJobs.slice(0, maxJobs);\n\nconsole.log(`[DEDUP] Total: ${allJobs.length}, Seen: ${seenSet.size}, New: ${newJobs.length}, Processing: ${limited.length}`);\n\nreturn limited;"
+      },
+      "id": "dedup-filter",
+      "name": "Dedup Filter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1460, 400]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.SHEET_SEEN_TAB }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "job_id": "={{ $json.job_id }}",
+            "platform": "={{ $json.platform }}",
+            "seen_at": "={{ $now.toISO() }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "mark-as-seen",
+      "name": "Mark Jobs as Seen",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1660, 260],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-cred",
+          "name": "Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "HTTP-Referer",
+              "value": "https://yourcompany.com"
+            },
+            {
+              "name": "X-Title",
+              "value": "Freelance Lead Monitor"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "model": "anthropic/claude-haiku-4-5",
+          "messages": [
+            {
+              "role": "system",
+              "content": "You are a B2B lead scoring specialist for a marketing analytics company. Your company specializes in: {{ $env.COMPANY_SPECIALIZATION }}. Skills: {{ $env.COMPANY_SKILLS }}.\n\nScore the incoming freelance job on a scale of 1-10 based on fit:\n- 9-10: Perfect fit (exact skill match + good budget + clear scope)\n- 7-8: Strong fit (good skill match, reasonable budget)\n- 5-6: Partial fit (some relevant skills, unclear scope or low budget)\n- 1-4: Poor fit (wrong domain, too small, unrealistic expectations)\n\nRespond ONLY with valid JSON:\n{\"score\": <1-10>, \"rationale\": \"<one sentence>\", \"key_skills\": [\"<skill1>\", \"<skill2>\"], \"budget_assessment\": \"<low|fair|good|excellent>\", \"red_flags\": [\"<flag if any>\"]}"
+            },
+            {
+              "role": "user",
+              "content": "Platform: {{ $json.platform }}\nTitle: {{ $json.title }}\nBudget: {{ $json.budget || 'Not specified' }}\nCategory: {{ $json.category }}\n\nDescription:\n{{ $json.description.substring(0, 1500) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "ai-score-job",
+      "name": "AI Score Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1660, 400],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "openrouter-cred",
+          "name": "OpenRouter API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse AI scoring response and attach to job data\nconst job = $('Dedup Filter').item.json;\nconst response = $json;\n\nlet scoring = { score: 0, rationale: 'parse error', key_skills: [], budget_assessment: 'unknown', red_flags: [] };\n\ntry {\n  const content = response.choices?.[0]?.message?.content || '{}';\n  // Handle potential markdown code blocks\n  const cleaned = content.replace(/```json\\n?|```/g, '').trim();\n  scoring = JSON.parse(cleaned);\n} catch (e) {\n  console.error('[SCORING] Failed to parse AI response:', e.message);\n}\n\nreturn [{\n  json: {\n    ...job,\n    score: scoring.score || 0,\n    score_rationale: scoring.rationale || '',\n    key_skills: (scoring.key_skills || []).join(', '),\n    budget_assessment: scoring.budget_assessment || '',\n    red_flags: (scoring.red_flags || []).join(', '),\n    scored_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "parse-score",
+      "name": "Parse Score Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1860, 400]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.SHEET_LOG_TAB }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "job_id": "={{ $json.job_id }}",
+            "platform": "={{ $json.platform }}",
+            "title": "={{ $json.title }}",
+            "url": "={{ $json.url }}",
+            "budget": "={{ $json.budget }}",
+            "score": "={{ $json.score }}",
+            "score_rationale": "={{ $json.score_rationale }}",
+            "key_skills": "={{ $json.key_skills }}",
+            "budget_assessment": "={{ $json.budget_assessment }}",
+            "red_flags": "={{ $json.red_flags }}",
+            "published_at": "={{ $json.published_at }}",
+            "scored_at": "={{ $json.scored_at }}",
+            "status": "new"
+          }
+        },
+        "options": {}
+      },
+      "id": "log-to-sheets",
+      "name": "Log to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2060, 260],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-cred",
+          "name": "Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.score }}",
+              "rightValue": "={{ $('Config').first().json.SCORE_THRESHOLD }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "score-filter",
+      "name": "Score >= Threshold?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.1,
+      "position": [2060, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "HTTP-Referer",
+              "value": "https://yourcompany.com"
+            },
+            {
+              "name": "X-Title",
+              "value": "Freelance Lead Monitor"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "model": "anthropic/claude-sonnet-4-6",
+          "messages": [
+            {
+              "role": "system",
+              "content": "You are writing a cover letter / proposal for a B2B marketing analytics company responding to a freelance job posting.\n\nCompany: {{ $env.COMPANY_NAME }}\nSpecialization: {{ $env.COMPANY_SPECIALIZATION }}\nKey skills: {{ $env.COMPANY_SKILLS }}\nExperience: {{ $env.COMPANY_EXPERIENCE_YEARS }} years, {{ $env.COMPANY_COMPLETED_PROJECTS }} completed projects, {{ $env.COMPANY_AVERAGE_RATING }}/5.0 rating\nPortfolio: {{ $env.COMPANY_PORTFOLIO_URL }}\n\nTop case studies to reference when relevant:\n1. {{ $env.CASE_STUDY_1 }}\n2. {{ $env.CASE_STUDY_2 }}\n3. {{ $env.CASE_STUDY_3 }}\n\nWriting rules:\n- Start with a specific observation about THEIR project, not about us\n- 3 paragraphs max: (1) their problem + our relevant experience, (2) concrete approach/methodology, (3) next step CTA\n- Avoid generic phrases: 'I noticed', 'I am excited', 'perfect fit'\n- Include ONE specific relevant case study only if it genuinely matches their need\n- End with a specific question to show engagement, not 'let me know if you have questions'\n- Total length: 150-220 words\n- Tone: confident, specific, peer-to-peer (not salesy)\n\nRespond ONLY with valid JSON:\n{\"proposal\": \"<the proposal text>\", \"hook_question\": \"<one question to ask them>\", \"estimated_hours\": <number>, \"suggested_rate\": \"<rate range>\"}"
+            },
+            {
+              "role": "user",
+              "content": "Platform: {{ $json.platform }}\nJob Title: {{ $json.title }}\nBudget: {{ $json.budget || 'Not specified' }}\nCategory: {{ $json.category }}\nAI Score: {{ $json.score }}/10 — {{ $json.score_rationale }}\nKey skills needed: {{ $json.key_skills }}\n\nFull description:\n{{ $json.description.substring(0, 2000) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "ai-generate-proposal",
+      "name": "AI Generate Proposal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2260, 360],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "openrouter-cred",
+          "name": "OpenRouter API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse proposal generation response\nconst job = $('Parse Score Response').item.json;\nconst response = $json;\n\nlet proposal = { proposal: '', hook_question: '', estimated_hours: 0, suggested_rate: '' };\n\ntry {\n  const content = response.choices?.[0]?.message?.content || '{}';\n  const cleaned = content.replace(/```json\\n?|```/g, '').trim();\n  proposal = JSON.parse(cleaned);\n} catch (e) {\n  console.error('[PROPOSAL] Failed to parse AI response:', e.message);\n  proposal.proposal = 'ERROR: Could not generate proposal. Please write manually.';\n}\n\nreturn [{\n  json: {\n    ...job,\n    proposal_text: proposal.proposal || '',\n    hook_question: proposal.hook_question || '',\n    estimated_hours: proposal.estimated_hours || 0,\n    suggested_rate: proposal.suggested_rate || '',\n    proposal_status: 'draft',\n    proposal_generated_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "parse-proposal",
+      "name": "Parse Proposal Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2460, 360]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.SHEET_PROPOSALS_TAB }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "job_id": "={{ $json.job_id }}",
+            "platform": "={{ $json.platform }}",
+            "title": "={{ $json.title }}",
+            "url": "={{ $json.url }}",
+            "budget": "={{ $json.budget }}",
+            "score": "={{ $json.score }}",
+            "score_rationale": "={{ $json.score_rationale }}",
+            "proposal_text": "={{ $json.proposal_text }}",
+            "hook_question": "={{ $json.hook_question }}",
+            "estimated_hours": "={{ $json.estimated_hours }}",
+            "suggested_rate": "={{ $json.suggested_rate }}",
+            "status": "pending_review",
+            "generated_at": "={{ $json.proposal_generated_at }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "save-proposal-to-sheets",
+      "name": "Save Proposal to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2660, 260],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-cred",
+          "name": "Google Sheets Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.TELEGRAM_CHAT_ID }}",
+        "text": "=🎯 *New Lead — Score {{ $json.score }}/10*\n\n*{{ $json.title.substring(0, 80) }}*\n📍 Platform: `{{ $json.platform.toUpperCase() }}`\n💰 Budget: {{ $json.budget || 'Not specified' }}\n🏷️ Skills: {{ $json.key_skills }}\n\n📊 *AI Assessment:* {{ $json.score_rationale }}\n\n---\n*Draft Proposal ({{ $json.proposal_text.length }} chars):*\n{{ $json.proposal_text.substring(0, 800) }}{{ $json.proposal_text.length > 800 ? '...[truncated]' : '' }}\n\n❓ *Hook question:* {{ $json.hook_question }}\n⏱️ Est. {{ $json.estimated_hours }}h | Rate: {{ $json.suggested_rate }}\n\n🔗 [Open Job]({{ $json.url }})",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "disable_web_page_preview": true,
+          "reply_markup": "={{ JSON.stringify({ inline_keyboard: [[{ text: '✅ Approve & Submit', callback_data: 'approve_' + $json.job_id }, { text: '✏️ Edit in Sheets', callback_data: 'edit_' + $json.job_id }], [{ text: '❌ Skip', callback_data: 'skip_' + $json.job_id }, { text: '⭐ Priority', callback_data: 'priority_' + $json.job_id }]] }) }}"
+        }
+      },
+      "id": "send-telegram-alert",
+      "name": "Send Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [2660, 400],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-cred",
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "telegram-callback",
+        "options": {
+          "responseMode": "responseNode"
+        }
+      },
+      "id": "telegram-webhook",
+      "name": "Telegram Callback Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 800],
+      "webhookId": "telegram-callback"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Telegram inline keyboard callback\nconst body = $json.body || {};\nconst callbackQuery = body.callback_query || {};\nconst data = callbackQuery.data || '';\nconst chatId = callbackQuery.message?.chat?.id || '';\nconst messageId = callbackQuery.message?.message_id || '';\n\nif (!data) {\n  return [{ json: { action: 'unknown', job_id: '', chat_id: chatId, message_id: messageId } }];\n}\n\nconst [action, ...idParts] = data.split('_');\nconst jobId = idParts.join('_');\n\nconsole.log(`[TELEGRAM_CB] Action: ${action}, Job: ${jobId}`);\n\nreturn [{\n  json: {\n    action,\n    job_id: jobId,\n    chat_id: String(chatId),\n    message_id: String(messageId),\n    from_user: callbackQuery.from?.username || 'unknown'\n  }\n}];"
+      },
+      "id": "parse-telegram-callback",
+      "name": "Parse Telegram Callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 800]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "route-callback-action",
+      "name": "Action Router",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.1,
+      "position": [660, 800]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/answerCallbackQuery",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ JSON.stringify({ callback_query_id: $json.callback_query_id || '', text: $json.action === 'approve' ? '✅ Marked for submission!' : $json.action === 'skip' ? '❌ Skipped.' : '✏️ Open Sheets to edit.', show_alert: false }) }}"
+      },
+      "id": "answer-callback",
+      "name": "Answer Callback Query",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [860, 800]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}"
+      },
+      "id": "respond-to-telegram",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1060, 800]
+    }
+  ],
+  "connections": {
+    "Every 30 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Fetch Vollna (Upwork)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Freelancer.com",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Guru.com",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch PeoplePerHour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Vollna (Upwork)": {
+      "main": [
+        [
+          {
+            "node": "Tag Upwork",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Freelancer.com": {
+      "main": [
+        [
+          {
+            "node": "Tag Freelancer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Guru.com": {
+      "main": [
+        [
+          {
+            "node": "Tag Guru",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch PeoplePerHour": {
+      "main": [
+        [
+          {
+            "node": "Tag PPH",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag Upwork": {
+      "main": [
+        [
+          {
+            "node": "Merge All Feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag Freelancer": {
+      "main": [
+        [
+          {
+            "node": "Merge All Feeds",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Tag Guru": {
+      "main": [
+        [
+          {
+            "node": "Merge All Feeds",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Tag PPH": {
+      "main": [
+        [
+          {
+            "node": "Merge All Feeds",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Merge All Feeds": {
+      "main": [
+        [
+          {
+            "node": "Parse RSS Feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse RSS Feeds": {
+      "main": [
+        [
+          {
+            "node": "Read Seen Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Seen Jobs": {
+      "main": [
+        [
+          {
+            "node": "Dedup Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dedup Filter": {
+      "main": [
+        [
+          {
+            "node": "Mark Jobs as Seen",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "AI Score Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Score Job": {
+      "main": [
+        [
+          {
+            "node": "Parse Score Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Score Response": {
+      "main": [
+        [
+          {
+            "node": "Log to Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Score >= Threshold?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score >= Threshold?": {
+      "main": [
+        [
+          {
+            "node": "AI Generate Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "AI Generate Proposal": {
+      "main": [
+        [
+          {
+            "node": "Parse Proposal Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Proposal Response": {
+      "main": [
+        [
+          {
+            "node": "Save Proposal to Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Callback Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Telegram Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Telegram Callback": {
+      "main": [
+        [
+          {
+            "node": "Action Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Action Router": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback Query",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer Callback Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Callback Query": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "",
+    "timezone": "Europe/Moscow"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2026-04-16T00:00:00.000Z",
+      "updatedAt": "2026-04-16T00:00:00.000Z",
+      "id": "freelance-monitor",
+      "name": "freelance-monitor"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2026-04-16T00:00:00.000Z",
+  "versionId": "1"
+}

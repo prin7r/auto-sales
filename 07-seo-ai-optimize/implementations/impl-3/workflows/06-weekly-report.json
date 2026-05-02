@@ -1,0 +1,113 @@
+{
+  "name": "06 - SEO Weekly Analytics Report",
+  "description": "Friday 5pm: pulls rankings from Search Console + Yandex Webmaster, sends Telegram digest.",
+  "nodes": [
+    {
+      "id": "friday-cron",
+      "name": "Friday 5pm Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {
+        "triggerTimes": {
+          "item": [{"mode": "everyWeek", "hour": 17, "minute": 0, "weekday": 5}]
+        }
+      }
+    },
+    {
+      "id": "get-published-articles",
+      "name": "Get Published Articles (Last 90 Days)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "parameters": {
+        "command": "docker exec seo-factory-postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -t -c \"SELECT id, keyword, wp_post_url, language FROM articles WHERE status='published' AND published_at > NOW() - INTERVAL '90 days' LIMIT 30\" | python3 -c \"import sys,json; rows=[l.strip().split('|') for l in sys.stdin if l.strip()]; print(json.dumps([{'id':r[0].strip(),'keyword':r[1].strip(),'url':r[2].strip(),'lang':r[3].strip()} for r in rows if len(r)==4]))\""
+      }
+    },
+    {
+      "id": "pull-gsc-data",
+      "name": "Pull Google Search Console Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [680, 200],
+      "parameters": {
+        "method": "POST",
+        "url": "https://searchconsole.googleapis.com/webmasters/v3/sites/{{$env.GOOGLE_SEARCH_CONSOLE_SITE_URL}}/searchAnalytics/query",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "startDate": "={{ $today.minus({days:7}).toFormat('yyyy-MM-dd') }}",
+          "endDate": "={{ $today.toFormat('yyyy-MM-dd') }}",
+          "dimensions": ["query", "page"],
+          "rowLimit": 100,
+          "dimensionFilterGroups": [{
+            "filters": [{"dimension": "country", "operator": "equals", "expression": "rus"}]
+          }]
+        }
+      }
+    },
+    {
+      "id": "pull-yandex-metrica",
+      "name": "Pull Yandex Metrica Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [680, 450],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api-metrika.yandex.net/stat/v1/data",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {"name": "ids", "value": "={{$env.YANDEX_METRICA_COUNTER_ID}}"},
+            {"name": "metrics", "value": "ym:s:visits,ym:s:users"},
+            {"name": "dimensions", "value": "ym:s:startURLPathLevel1"},
+            {"name": "date1", "value": "={{ $today.minus({days:7}).toFormat('yyyy-MM-dd') }}"},
+            {"name": "date2", "value": "={{ $today.toFormat('yyyy-MM-dd') }}"},
+            {"name": "filters", "value": "ym:s:trafficSource=='organic'"},
+            {"name": "limit", "value": "50"}
+          ]
+        }
+      }
+    },
+    {
+      "id": "build-report",
+      "name": "Build Weekly Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "parameters": {
+        "jsCode": "const gscData = $('Pull Google Search Console Data').first().json;\nconst metricaData = $('Pull Yandex Metrica Data').first().json;\n\nconst gscRows = gscData.rows || [];\nconst totalClicks = gscRows.reduce((s, r) => s + (r.clicks || 0), 0);\nconst totalImpressions = gscRows.reduce((s, r) => s + (r.impressions || 0), 0);\nconst avgCtr = gscRows.length ? (totalClicks / totalImpressions * 100).toFixed(2) : 0;\nconst avgPos = gscRows.length ? (gscRows.reduce((s,r)=>s+(r.position||0),0)/gscRows.length).toFixed(1) : 0;\n\nconst metricaSessions = metricaData?.data?.[0]?.metrics?.[0] || 0;\n\nconst topQueries = gscRows\n  .sort((a,b)=>(b.clicks||0)-(a.clicks||0))\n  .slice(0,5)\n  .map(r=>` - ${r.keys?.[0]}: ${r.clicks} clicks, pos ${r.position?.toFixed(0)}`)\n  .join('\\n');\n\nconst report = [\n  '📊 *SEO Weekly Report*',\n  `📅 Week of ${new Date().toLocaleDateString('ru-RU')}`,\n  '',\n  '*Google Search Console (7 days):*',\n  `🖱 Clicks: ${totalClicks}`,\n  `👁 Impressions: ${totalImpressions}`,\n  `📈 Avg CTR: ${avgCtr}%`,\n  `🎯 Avg Position: ${avgPos}`,\n  '',\n  '*Yandex Metrica (organic sessions):*',\n  `🚀 Sessions: ${metricaSessions}`,\n  '',\n  '*Top 5 Queries (Google):*',\n  topQueries || 'No data yet',\n  '',\n  '✅ Weekly report generated automatically'\n].join('\\n');\n\nreturn [{json: {report}}];"
+      }
+    },
+    {
+      "id": "send-report",
+      "name": "Send Report to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1120, 300],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_REPORT_CHAT_ID}}",
+        "text": "={{$json.report}}",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    }
+  ],
+  "connections": {
+    "Friday 5pm Trigger": {"main": [[{"node": "Get Published Articles (Last 90 Days)"}]]},
+    "Get Published Articles (Last 90 Days)": {
+      "main": [[
+        {"node": "Pull Google Search Console Data"},
+        {"node": "Pull Yandex Metrica Data"}
+      ]]
+    },
+    "Pull Google Search Console Data": {"main": [[{"node": "Build Weekly Report"}]]},
+    "Pull Yandex Metrica Data": {"main": [[{"node": "Build Weekly Report"}]]},
+    "Build Weekly Report": {"main": [[{"node": "Send Report to Telegram"}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["seo", "reporting", "phase-6"]
+}

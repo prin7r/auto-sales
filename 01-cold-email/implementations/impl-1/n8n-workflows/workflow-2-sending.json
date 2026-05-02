@@ -1,0 +1,290 @@
+{
+  "name": "Cold Email — 2. Sending Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger-sending",
+      "name": "Schedule: Weekdays 8:30 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300],
+      "notes": "Runs Mon-Fri at 8:30 AM (Moscow time). Change cron to your timezone."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  l.id,\n  l.email,\n  l.first_name,\n  l.last_name,\n  l.company,\n  l.position,\n  l.market,\n  l.stage,\n  l.generated_emails,\n  l.last_mailbox\nFROM leads l\nWHERE l.status IN ('ready', 'sending')\n  AND (l.next_send_at IS NULL OR l.next_send_at <= NOW())\n  AND l.email NOT IN (SELECT email FROM suppression_list)\n  AND l.stage < 4\nORDER BY l.next_send_at ASC NULLS FIRST\nLIMIT 30",
+        "options": {}
+      },
+      "id": "fetch-ready-leads",
+      "name": "Fetch Ready Leads",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [460, 300],
+      "credentials": {
+        "postgres": {
+          "id": "supabase-postgres-creds",
+          "name": "Supabase PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "has-leads",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-has-leads",
+      "name": "Leads to send?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.zerobounce.net/v2/validate?api_key={{ $env.ZEROBOUNCE_API_KEY }}&email={{ encodeURIComponent($json.email) }}&ip_address=",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "zerobounce-verify",
+      "name": "ZeroBounce: Verify Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 200],
+      "continueOnFail": true,
+      "notes": "Cost: $0.008/email. Skip if already verified (add check to query above)."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "is-valid",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "valid",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-email-valid",
+      "name": "Email Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1120, 200]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads SET status = 'invalid' WHERE id = '{{ $node['Fetch Ready Leads'].json.id }}'",
+        "options": {}
+      },
+      "id": "mark-invalid",
+      "name": "Mark Email Invalid",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1340, 100],
+      "credentials": {
+        "postgres": {
+          "id": "supabase-postgres-creds",
+          "name": "Supabase PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Select mailbox based on market + rotate to avoid daily limits\nconst lead = $node['Fetch Ready Leads'].json;\nconst market = lead.market;\nconst lastMailbox = lead.last_mailbox || '';\n\nconst RU_MAILBOXES = [\n  { user: $env.YANDEX_MAILBOX_1_USER, pass: $env.YANDEX_MAILBOX_1_PASS, host: $env.YANDEX_SMTP_HOST, port: parseInt($env.YANDEX_SMTP_PORT || '465'), secure: true },\n  { user: $env.YANDEX_MAILBOX_2_USER, pass: $env.YANDEX_MAILBOX_2_PASS, host: $env.YANDEX_SMTP_HOST, port: parseInt($env.YANDEX_SMTP_PORT || '465'), secure: true },\n  { user: $env.YANDEX_MAILBOX_3_USER, pass: $env.YANDEX_MAILBOX_3_PASS, host: $env.YANDEX_SMTP_HOST, port: parseInt($env.YANDEX_SMTP_PORT || '465'), secure: true },\n];\n\nconst GLOBAL_MAILBOXES = [\n  { user: $env.GOOGLE_MAILBOX_1_USER, pass: $env.GOOGLE_MAILBOX_1_PASS, host: $env.GOOGLE_SMTP_HOST, port: parseInt($env.GOOGLE_SMTP_PORT || '465'), secure: true },\n  { user: $env.GOOGLE_MAILBOX_2_USER, pass: $env.GOOGLE_MAILBOX_2_PASS, host: $env.GOOGLE_SMTP_HOST, port: parseInt($env.GOOGLE_SMTP_PORT || '465'), secure: true },\n  { user: $env.GOOGLE_MAILBOX_3_USER, pass: $env.GOOGLE_MAILBOX_3_PASS, host: $env.GOOGLE_SMTP_HOST, port: parseInt($env.GOOGLE_SMTP_PORT || '465'), secure: true },\n];\n\nconst pool = market === 'ru' ? RU_MAILBOXES : GLOBAL_MAILBOXES;\n\n// Round-robin: pick next mailbox after last used\nconst lastIdx = pool.findIndex(m => m.user === lastMailbox);\nconst nextIdx = (lastIdx + 1) % pool.length;\nconst mailbox = pool[nextIdx];\n\n// Get the email to send (current stage index)\nconst stage = lead.stage; // 0 = haven't sent, will become 1\nconst nextStage = stage + 1;\nconst emails = typeof lead.generated_emails === 'string'\n  ? JSON.parse(lead.generated_emails)\n  : (lead.generated_emails || []);\n\n// Email 1 should always be at index 0\nconst emailContent = emails.find(e => e.stage === nextStage) || emails[0];\n\nif (!emailContent) {\n  throw new Error(`No email content for stage ${nextStage}`);\n}\n\nreturn [{\n  json: {\n    lead_id: lead.id,\n    to_email: lead.email,\n    first_name: lead.first_name,\n    market,\n    next_stage: nextStage,\n    mailbox,\n    subject: emailContent.subject,\n    body: emailContent.body,\n    company_name: $env.COMPANY_NAME || 'Analytics Co',\n    company_website: $env.COMPANY_WEBSITE || 'https://yourcompany.ru',\n  }\n}];"
+      },
+      "id": "select-mailbox",
+      "name": "Select Mailbox (rotate)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Random human-like delay between sends\nconst minMs = parseInt($env.MIN_DELAY_BETWEEN_SENDS_MS || '60000');\nconst maxMs = parseInt($env.MAX_DELAY_BETWEEN_SENDS_MS || '180000');\nconst delayMs = Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;\n\nawait new Promise(resolve => setTimeout(resolve, delayMs));\n\nreturn [$input.first()];"
+      },
+      "id": "human-like-delay",
+      "name": "Random Delay (60–180s)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1560, 300],
+      "notes": "Adds 1-3 minute random pause between sends to mimic human behavior"
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $json.mailbox.user }}",
+        "toEmail": "={{ $json.to_email }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.body }}",
+        "options": {
+          "replyTo": "={{ $json.mailbox.user }}",
+          "allowUnauthorizedCerts": false
+        }
+      },
+      "id": "smtp-send-email",
+      "name": "SMTP: Send Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1780, 300],
+      "credentials": {
+        "smtp": {
+          "id": "smtp-dynamic-creds",
+          "name": "SMTP Dynamic"
+        }
+      },
+      "notes": "Credentials are set dynamically per mailbox. In n8n, configure SMTP credentials for each mailbox and use expressions to select the right one."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calculate next_send_at based on current stage\nconst stage = $json.next_stage;\nlet daysUntilNext;\n\nswitch(stage) {\n  case 1: daysUntilNext = 3; break;   // Email 1 sent → Email 2 in 3 days\n  case 2: daysUntilNext = 4; break;   // Email 2 sent → Email 3 in 4 days\n  case 3: daysUntilNext = 7; break;   // Email 3 sent → Email 4 in 7 days\n  case 4: daysUntilNext = null; break; // Sequence complete\n  default: daysUntilNext = 3;\n}\n\nconst nextSendAt = daysUntilNext\n  ? new Date(Date.now() + daysUntilNext * 24 * 60 * 60 * 1000).toISOString()\n  : null;\n\nconst newStatus = stage >= 4 ? 'finished' : 'sending';\n\nreturn [{\n  json: {\n    lead_id: $json.lead_id,\n    stage: stage,\n    mailbox_user: $json.mailbox.user,\n    subject: $json.subject,\n    body: $json.body,\n    next_send_at: nextSendAt,\n    new_status: newStatus\n  }\n}];"
+      },
+      "id": "calc-next-send",
+      "name": "Calculate Next Send Date",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2000, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Update lead sequence tracking\nUPDATE leads\nSET\n  status = '{{ $json.new_status }}',\n  stage = {{ $json.stage }},\n  last_sent_at = NOW(),\n  last_mailbox = '{{ $json.mailbox_user }}',\n  next_send_at = {{ $json.next_send_at ? `'${$json.next_send_at}'` : 'NULL' }}\nWHERE id = '{{ $json.lead_id }}';\n\n-- Log the send\nINSERT INTO sends (lead_id, stage, mailbox, subject, body_text, sent_at)\nVALUES (\n  '{{ $json.lead_id }}',\n  {{ $json.stage }},\n  '{{ $json.mailbox_user }}',\n  '{{ $json.subject.replace(/'/g, \"''\") }}',\n  '{{ $json.body.replace(/'/g, \"''\") }}',\n  NOW()\n);\n\n-- Update daily send counter\nINSERT INTO daily_send_counts (mailbox, send_date, count)\nVALUES ('{{ $json.mailbox_user }}', CURRENT_DATE, 1)\nON CONFLICT (mailbox, send_date)\nDO UPDATE SET count = daily_send_counts.count + 1;",
+        "options": {}
+      },
+      "id": "update-lead-after-send",
+      "name": "Update Lead + Log Send",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [2220, 300],
+      "credentials": {
+        "postgres": {
+          "id": "supabase-postgres-creds",
+          "name": "Supabase PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads SET status = 'error' WHERE id = '{{ $node['Fetch Ready Leads'].json.id }}'",
+        "options": {}
+      },
+      "id": "mark-send-error",
+      "name": "Mark Send Error",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [2000, 500],
+      "credentials": {
+        "postgres": {
+          "id": "supabase-postgres-creds",
+          "name": "Supabase PostgreSQL"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule: Weekdays 8:30 AM": {
+      "main": [
+        [{ "node": "Fetch Ready Leads", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Ready Leads": {
+      "main": [
+        [{ "node": "Leads to send?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Leads to send?": {
+      "main": [
+        [{ "node": "ZeroBounce: Verify Email", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "ZeroBounce: Verify Email": {
+      "main": [
+        [{ "node": "Email Valid?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Email Valid?": {
+      "main": [
+        [{ "node": "Select Mailbox (rotate)", "type": "main", "index": 0 }],
+        [{ "node": "Mark Email Invalid", "type": "main", "index": 0 }]
+      ]
+    },
+    "Select Mailbox (rotate)": {
+      "main": [
+        [{ "node": "Random Delay (60–180s)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Random Delay (60–180s)": {
+      "main": [
+        [{ "node": "SMTP: Send Email", "type": "main", "index": 0 }]
+      ]
+    },
+    "SMTP: Send Email": {
+      "main": [
+        [{ "node": "Calculate Next Send Date", "type": "main", "index": 0 }]
+      ]
+    },
+    "Calculate Next Send Date": {
+      "main": [
+        [{ "node": "Update Lead + Log Send", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Moscow",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "cold-email-impl-1"
+  },
+  "id": "cold-email-workflow-2-sending",
+  "tags": [
+    { "createdAt": "2026-04-16T00:00:00.000Z", "updatedAt": "2026-04-16T00:00:00.000Z", "id": "cold-email", "name": "cold-email" }
+  ]
+}

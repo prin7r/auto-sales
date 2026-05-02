@@ -1,0 +1,97 @@
+{
+  "name": "02 - SEO Content Brief Generation",
+  "description": "Triggered when keyword is queued in Airtable. Runs SERP analysis + competitor extraction + Claude brief.",
+  "nodes": [
+    {
+      "id": "keyword-webhook",
+      "name": "Keyword Queued Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "seo-keyword-queued",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "validate-keyword",
+      "name": "Validate Keyword Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst keyword = body.keyword || body.fields?.Keyword;\nconst lang = body.language || body.fields?.Language || 'ru';\nif (!keyword) throw new Error('Missing keyword');\nreturn [{json: {keyword, language: lang, airtable_record_id: body.record_id || body.id}}];"
+      }
+    },
+    {
+      "id": "run-serp-analyzer",
+      "name": "Run SERP Analyzer + Brief Generator",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [680, 300],
+      "parameters": {
+        "command": "docker exec seo-factory-scripts python /app/serp_analyzer.py --keyword '{{$json.keyword}}' --lang {{$json.language}}"
+      }
+    },
+    {
+      "id": "parse-brief",
+      "name": "Parse Brief JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '{}';\nconst lines = stdout.trim().split('\\n');\nconst lastJson = lines[lines.length - 1];\nconst brief = JSON.parse(lastJson);\nreturn [{json: brief}];"
+      }
+    },
+    {
+      "id": "update-airtable-brief",
+      "name": "Update Airtable: brief_ready",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2,
+      "position": [1120, 300],
+      "parameters": {
+        "operation": "create",
+        "table": "Content Briefs",
+        "fields": {
+          "Keyword": "={{$json.keyword}}",
+          "Title Suggestion": "={{$json.title_suggestion}}",
+          "Meta Description": "={{$json.meta_description}}",
+          "H2 Outline": "={{JSON.stringify($json.h2_outline)}}",
+          "Semantic Terms": "={{$json.semantic_terms.join(', ')}}",
+          "Word Count Target": "={{$json.word_count_target}}",
+          "Schema Type": "={{$json.schema_type}}",
+          "GEO Hint": "={{$json.geo_hint}}",
+          "Status": "ready"
+        }
+      }
+    },
+    {
+      "id": "trigger-content-generation",
+      "name": "Trigger Content Generation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1340, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.N8N_WEBHOOK_BASE_URL}}/webhook/seo-brief-ready",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "keyword": "={{$json.keyword}}",
+          "db_id": "={{$json.db_id}}",
+          "language": "={{$json.language || 'ru'}}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Keyword Queued Webhook": {"main": [[{"node": "Validate Keyword Data"}]]},
+    "Validate Keyword Data": {"main": [[{"node": "Run SERP Analyzer + Brief Generator"}]]},
+    "Run SERP Analyzer + Brief Generator": {"main": [[{"node": "Parse Brief JSON"}]]},
+    "Parse Brief JSON": {"main": [[{"node": "Update Airtable: brief_ready"}]]},
+    "Update Airtable: brief_ready": {"main": [[{"node": "Trigger Content Generation"}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["seo", "brief-generation", "phase-2"]
+}

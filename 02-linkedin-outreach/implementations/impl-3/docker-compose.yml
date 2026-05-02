@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: linkedin-sdr-postgres
+    environment:
+      POSTGRES_DB: linkedin_sdr
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-strongpassword}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql:/docker-entrypoint-initdb.d
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: linkedin-sdr-n8n
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_PASSWORD:-adminpassword}
+      - WEBHOOK_URL=${N8N_WEBHOOK_URL:-http://localhost:5679}
+      - N8N_HOST=${N8N_HOST_NAME:-localhost}
+      - N8N_PORT=5679
+      - N8N_PROTOCOL=http
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:-change-this-32char-key-linkedin}
+      # API keys for workflows
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - HEYREACH_API_KEY=${HEYREACH_API_KEY}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-strongpassword}@postgres:5432/linkedin_sdr
+    ports:
+      - "5679:5679"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    container_name: linkedin-sdr-api
+    environment:
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-strongpassword}@postgres:5432/linkedin_sdr
+    env_file:
+      - .env
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  linkedin-mcp:
+    image: python:3.12-slim
+    container_name: linkedin-mcp-server
+    environment:
+      - LINKEDIN_COOKIE=${LINKEDIN_COOKIE}
+      - PROXY_URL=${PROXY_URL}
+    command: >
+      bash -c "pip install linkedin-mcp-server &&
+               python -m linkedin_mcp_server --port 8080 --proxy $PROXY_URL"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  n8n_data:

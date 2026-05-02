@@ -1,0 +1,13 @@
+{{/* Breadcrumbs partial — HTML + schema already in schema.html */}}
+<nav class="breadcrumbs" aria-label="breadcrumb">
+  <a href="{{ .Site.BaseURL }}">Главная</a>
+  &rsaquo;
+  <a href="{{ .Site.BaseURL }}industry/">Аналитика по отраслям</a>
+  {{ with .Params.industry_name_ru }}
+  &rsaquo;
+  <a href="{{ $.Permalink }}">{{ . }}</a>
+  {{ end }}
+  {{ with .Params.city_name_ru }}
+  &rsaquo; {{ . }}
+  {{ end }}
+</nav>

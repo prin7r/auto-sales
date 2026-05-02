@@ -1,0 +1,181 @@
+# LinkedIn Message Templates
+# For use in Expandi campaigns
+# Variables: {first_name}, {company_name}, {industry}, {title}
+# Expandi AI mode: when enabled, auto-enriches with recent post content
+
+templates:
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # CAMPAIGN A: Cold ICP — 4-step sequence
+  # ─────────────────────────────────────────────────────────────────────────────
+
+  cold_icp_step1_en:
+    step: 1
+    type: connection_note
+    max_chars: 280
+    language: english
+    template: |
+      Hi {first_name}, noticed you lead marketing at {company_name} —
+      curious if you're working with analytics to measure campaign ROI clearly.
+      Would love to connect.
+    variants:
+      - |
+        Hi {first_name}, I work with B2B marketing leaders on analytics strategy.
+        Saw your background at {company_name} — seems like a natural fit.
+        Would love to add you to my network.
+      - |
+        Hi {first_name}, building connections with {industry} marketing leaders.
+        Your work at {company_name} caught my eye. Would love to connect.
+
+  cold_icp_step1_ru:
+    step: 1
+    type: connection_note
+    max_chars: 280
+    language: russian
+    template: |
+      Добрый день, {first_name}! Изучаю маркетинговые команды в {industry} —
+      увидел Ваш профиль в {company_name}. Буду рад добавить Вас в контакты.
+    note: "Use for Russian-speaking prospects. Detect by profile language or company location."
+
+  cold_icp_step2_welcome:
+    step: 2
+    type: message
+    trigger: after_acceptance
+    delay_days: 1
+    template: |
+      Thanks for connecting {first_name}!
+
+      We help {industry} marketing teams turn scattered campaign data into
+      clear ROI stories — so leadership gets confident in marketing spend decisions.
+
+      Happy to share what we've built for similar companies if useful.
+
+  cold_icp_step3_value:
+    step: 3
+    type: message
+    delay_days: 5
+    template: |
+      {first_name}, quick thought —
+
+      We analyzed 50+ marketing campaigns in {industry} last quarter.
+      The #1 issue wasn't budget or creative — it was attribution lag.
+      Teams couldn't tell which channels were actually working.
+
+      Writing it up as a practical framework. Want me to share it?
+
+  cold_icp_step4_soft_cta:
+    step: 4
+    type: message
+    delay_days: 10
+    template: |
+      {first_name}, last message from me —
+
+      Is marketing performance reporting something your team is actively working
+      to improve? Even a 15-min conversation might surface something useful.
+
+      No agenda — just a conversation between practitioners.
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # CAMPAIGN B: Signal — Job Change (3-step, compressed)
+  # ─────────────────────────────────────────────────────────────────────────────
+
+  signal_job_change_step1:
+    step: 1
+    type: connection_note
+    max_chars: 280
+    template: |
+      Hi {first_name}, congrats on the new role at {company_name}!
+      New marketing leaders often rebuild their analytics stack in the first 90 days.
+      If that's on your agenda, happy to connect and share what's worked.
+
+  signal_job_change_step2:
+    step: 2
+    type: message
+    trigger: after_acceptance
+    delay_days: 1
+    template: |
+      Thanks {first_name}!
+
+      Most marketing leaders in a new role face the same early challenge:
+      too much data from too many tools, no clear picture of what's actually driving results.
+
+      We help teams build that clarity fast — usually in 6–8 weeks.
+      Worth a 15-min call to see if it's relevant to where you're taking things at {company_name}?
+
+  signal_job_change_step3:
+    step: 3
+    type: message
+    delay_days: 6
+    template: |
+      One last thought, {first_name} —
+
+      We recently helped a {industry} marketing team cut their weekly reporting time
+      from 8 hours to 45 minutes. Same data, just structured better.
+
+      If analytics efficiency is on your roadmap at {company_name}, happy to share the approach.
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # CAMPAIGN C: Signal — Post Engagement (2-step, light)
+  # ─────────────────────────────────────────────────────────────────────────────
+
+  post_engagement_step1:
+    step: 1
+    type: connection_note
+    max_chars: 280
+    template: |
+      Hi {first_name}, saw you engaged with that post on marketing analytics —
+      seems like a shared interest. We work with B2B marketing teams on exactly this.
+      Would love to connect.
+
+  post_engagement_step2:
+    step: 2
+    type: message
+    trigger: after_acceptance
+    delay_days: 1
+    template: |
+      Thanks for connecting {first_name}!
+
+      Given your interest in marketing analytics, thought this might be relevant:
+      we help {industry} marketing teams build clean attribution and ROI reporting
+      so they can make confident budget decisions.
+
+      What's your current setup for measuring marketing performance at {company_name}?
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # RUSSIAN MARKET variants (for Cyrillic prospects)
+  # ─────────────────────────────────────────────────────────────────────────────
+
+  ru_cold_step2_welcome:
+    step: 2
+    language: russian
+    template: |
+      Добрый день, {first_name}!
+
+      Мы помогаем маркетинговым командам в B2B-компаниях выстроить чёткую
+      аналитику по эффективности кампаний — чтобы было понятно, какие каналы
+      работают, а какие съедают бюджет впустую.
+
+      Если актуально — готов рассказать, что мы делали для похожих компаний.
+
+  ru_cold_step3_value:
+    step: 3
+    language: russian
+    template: |
+      {first_name}, небольшая мысль —
+
+      Мы разобрали 30+ маркетинговых кампаний в {industry} за последний квартал.
+      Главная проблема — не бюджет и не креатив, а атрибуция:
+      непонятно, какой канал реально генерирует лиды.
+
+      Пишу об этом короткий разбор — хотите поделиться?
+
+  ru_cold_step4_soft_cta:
+    step: 4
+    language: russian
+    template: |
+      {first_name}, последнее сообщение от меня.
+
+      Если измерение эффективности маркетинга — это то, над чем команда
+      работает прямо сейчас, буду рад 15-минутному звонку.
+
+      Без давления — просто разговор между практиками.

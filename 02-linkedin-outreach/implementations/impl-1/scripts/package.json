@@ -1,0 +1,24 @@
+{
+  "name": "linkedin-outreach-impl1-scripts",
+  "version": "1.0.0",
+  "description": "Scripts for n8n + Unipile + Claude LinkedIn outreach pipeline",
+  "private": true,
+  "scripts": {
+    "setup-airtable": "node setup-airtable.js",
+    "personalize": "npx ts-node personalize.ts",
+    "classify": "npx ts-node classify-reply.ts",
+    "test-connection-note-en": "npx ts-node personalize.ts --step connection --firstName John --headline 'VP Marketing at Acme SaaS' --company 'Acme SaaS' --location 'San Francisco'",
+    "test-connection-note-ru": "npx ts-node personalize.ts --step connection --firstName Иван --headline 'Директор по маркетингу в TechCorp' --company TechCorp --location 'Moscow, Russia'",
+    "test-classify": "npx ts-node classify-reply.ts --reply 'Yes, very interested! Can we schedule a call this week?' --firstName John --headline 'CMO at Acme'",
+    "test-classify-ru": "npx ts-node classify-reply.ts --reply 'Да, интересно, давайте поговорим. Когда удобно?' --firstName Иван --headline 'CMO'"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "ts-node": "^10.9.0",
+    "@types/node": "^20.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

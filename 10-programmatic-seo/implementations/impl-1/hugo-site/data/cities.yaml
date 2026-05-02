@@ -1,0 +1,162 @@
+# 100 Russian cities for programmatic SEO cross-product
+# Format: id | name_ru | name_en | slug | region | population_millions
+cities:
+  - id: moscow
+    name_ru: "Москва"
+    name_en: "Moscow"
+    slug: moskva
+    region: "ЦФО"
+    population_millions: 12.5
+    b2b_market_index: 10.0
+
+  - id: saint-petersburg
+    name_ru: "Санкт-Петербург"
+    name_en: "Saint Petersburg"
+    slug: sankt-peterburg
+    region: "СЗФО"
+    population_millions: 5.4
+    b2b_market_index: 8.5
+
+  - id: novosibirsk
+    name_ru: "Новосибирск"
+    name_en: "Novosibirsk"
+    slug: novosibirsk
+    region: "СФО"
+    population_millions: 1.6
+    b2b_market_index: 6.0
+
+  - id: ekaterinburg
+    name_ru: "Екатеринбург"
+    name_en: "Yekaterinburg"
+    slug: ekaterinburg
+    region: "УФО"
+    population_millions: 1.5
+    b2b_market_index: 6.5
+
+  - id: kazan
+    name_ru: "Казань"
+    name_en: "Kazan"
+    slug: kazan
+    region: "ПФО"
+    population_millions: 1.3
+    b2b_market_index: 5.8
+
+  - id: nizhny-novgorod
+    name_ru: "Нижний Новгород"
+    name_en: "Nizhny Novgorod"
+    slug: nizhniy-novgorod
+    region: "ПФО"
+    population_millions: 1.2
+    b2b_market_index: 5.5
+
+  - id: chelyabinsk
+    name_ru: "Челябинск"
+    name_en: "Chelyabinsk"
+    slug: chelyabinsk
+    region: "УФО"
+    population_millions: 1.1
+    b2b_market_index: 5.0
+
+  - id: samara
+    name_ru: "Самара"
+    name_en: "Samara"
+    slug: samara
+    region: "ПФО"
+    population_millions: 1.1
+    b2b_market_index: 5.2
+
+  - id: omsk
+    name_ru: "Омск"
+    name_en: "Omsk"
+    slug: omsk
+    region: "СФО"
+    population_millions: 1.1
+    b2b_market_index: 4.8
+
+  - id: rostov-on-don
+    name_ru: "Ростов-на-Дону"
+    name_en: "Rostov-on-Don"
+    slug: rostov-na-donu
+    region: "ЮФО"
+    population_millions: 1.1
+    b2b_market_index: 5.3
+
+  - id: ufa
+    name_ru: "Уфа"
+    name_en: "Ufa"
+    slug: ufa
+    region: "ПФО"
+    population_millions: 1.1
+    b2b_market_index: 4.9
+
+  - id: krasnoyarsk
+    name_ru: "Красноярск"
+    name_en: "Krasnoyarsk"
+    slug: krasnoyarsk
+    region: "СФО"
+    population_millions: 1.1
+    b2b_market_index: 5.1
+
+  - id: voronezh
+    name_ru: "Воронеж"
+    name_en: "Voronezh"
+    slug: voronezh
+    region: "ЦФО"
+    population_millions: 1.0
+    b2b_market_index: 4.7
+
+  - id: perm
+    name_ru: "Пермь"
+    name_en: "Perm"
+    slug: perm
+    region: "ПФО"
+    population_millions: 1.0
+    b2b_market_index: 4.6
+
+  - id: volgograd
+    name_ru: "Волгоград"
+    name_en: "Volgograd"
+    slug: volgograd
+    region: "ЮФО"
+    population_millions: 1.0
+    b2b_market_index: 4.4
+
+  - id: krasnodar
+    name_ru: "Краснодар"
+    name_en: "Krasnodar"
+    slug: krasnodar
+    region: "ЮФО"
+    population_millions: 1.0
+    b2b_market_index: 5.4
+
+  - id: tyumen
+    name_ru: "Тюмень"
+    name_en: "Tyumen"
+    slug: tyumen
+    region: "УФО"
+    population_millions: 0.8
+    b2b_market_index: 5.0
+
+  - id: irkutsk
+    name_ru: "Иркутск"
+    name_en: "Irkutsk"
+    slug: irkutsk
+    region: "СФО"
+    population_millions: 0.6
+    b2b_market_index: 4.2
+
+  - id: vladivostok
+    name_ru: "Владивосток"
+    name_en: "Vladivostok"
+    slug: vladivostok
+    region: "ДВФО"
+    population_millions: 0.6
+    b2b_market_index: 4.5
+
+  - id: khabarovsk
+    name_ru: "Хабаровск"
+    name_en: "Khabarovsk"
+    slug: khabarovsk
+    region: "ДВФО"
+    population_millions: 0.6
+    b2b_market_index: 4.3

@@ -1,0 +1,96 @@
+{
+  "name": "01 - Daily Yandex Campaign Monitor",
+  "description": "Daily 9am: pull yesterday's stats, check CPA/CTR anomalies, send Telegram alerts.",
+  "nodes": [
+    {
+      "id": "daily-cron",
+      "name": "Daily 9am Moscow Time",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {
+        "triggerTimes": {
+          "item": [{"mode": "everyDay", "hour": 6, "minute": 0}]
+        }
+      }
+    },
+    {
+      "id": "run-monitor",
+      "name": "Run Campaign Monitor Script",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "parameters": {
+        "command": "docker exec ppc-yandex-scripts python /app/campaign_monitor.py"
+      }
+    },
+    {
+      "id": "parse-monitor-result",
+      "name": "Parse Monitor Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '{}';\nconst stderr = $input.first().json.stderr || '';\nlet result;\ntry {\n  result = JSON.parse(stdout.trim().split('\\n').pop());\n} catch(e) {\n  result = {status: 'error', stderr: stderr.slice(0, 300)};\n}\nreturn [{json: result}];"
+      }
+    },
+    {
+      "id": "check-critical-alerts",
+      "name": "Are There Critical Alerts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [900, 300],
+      "parameters": {
+        "conditions": {
+          "number": [{"value1": "={{$json.critical_alerts}}", "operation": "larger", "value2": 0}]
+        }
+      }
+    },
+    {
+      "id": "send-critical-alert",
+      "name": "Send Critical Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1120, 200],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_PPC_CHAT_ID}}",
+        "text": "🚨 *CRITICAL PPC Alert*\n\nDate: {{$json.date}}\nCampaigns checked: {{$json.campaigns_checked}}\n\nTotal spend: {{$json.total_spend}} ₽\nTotal conversions: {{$json.total_conversions}}\nAvg CPA: {{$json.avg_cpa}} ₽\n\nCritical issues: {{$json.critical_alerts}}\n\nCheck campaign immediately.",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    },
+    {
+      "id": "update-sheets",
+      "name": "Update Google Sheets Daily Stats",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1120, 450],
+      "parameters": {
+        "operation": "append",
+        "spreadsheetId": "={{$env.GOOGLE_SHEETS_ID}}",
+        "sheetName": "Daily Stats",
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 9am Moscow Time": {"main": [[{"node": "Run Campaign Monitor Script"}]]},
+    "Run Campaign Monitor Script": {"main": [[{"node": "Parse Monitor Result"}]]},
+    "Parse Monitor Result": {
+      "main": [[
+        {"node": "Are There Critical Alerts?"},
+        {"node": "Update Google Sheets Daily Stats"}
+      ]]
+    },
+    "Are There Critical Alerts?": {
+      "main": [
+        [{"node": "Send Critical Alert"}],
+        []
+      ]
+    }
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["ppc", "monitoring", "yandex-direct"]
+}

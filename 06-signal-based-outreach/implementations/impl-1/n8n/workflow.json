@@ -1,0 +1,481 @@
+{
+  "name": "Hiring Signal Tracker — Daily Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 6,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "node-cron",
+      "name": "Daily 06:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "command": "cd /tmp && python3 -c \"\nimport sys, json, subprocess\nresult = subprocess.run(['python3', '/app/hh_scraper.py'], capture_output=True, text=True, timeout=300)\nprint(result.stdout)\nif result.returncode != 0:\n    raise Exception(result.stderr)\n\""
+      },
+      "id": "node-hh-scraper",
+      "name": "HH.ru Scraper",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [420, 200],
+      "notes": "Runs Python HH.ru scraper. Configure Docker exec or replace with HTTP Request to a sidecar."
+    },
+    {
+      "parameters": {
+        "url": "https://api.apify.com/v2/acts/misceres~linkedin-job-scraper/runs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $env.APIFY_API_TOKEN }}"
+            }
+          ]
+        },
+        "jsonBody": "{\n  \"searchUrl\": \"https://www.linkedin.com/jobs/search/?keywords=Marketing+Analytics+Manager&f_TPR=r604800\",\n  \"maxResults\": 100,\n  \"proxy\": {\"useApifyProxy\": true}\n}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": false
+            }
+          }
+        }
+      },
+      "id": "node-apify-trigger",
+      "name": "Trigger Apify LinkedIn Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [420, 400]
+    },
+    {
+      "parameters": {
+        "amount": 60,
+        "unit": "seconds"
+      },
+      "id": "node-wait-apify",
+      "name": "Wait 60s for Apify",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [620, 400]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/acts/misceres~linkedin-job-scraper/runs/last/dataset/items?token={{ $env.APIFY_API_TOKEN }}&limit=200",
+        "options": {}
+      },
+      "id": "node-apify-results",
+      "name": "Fetch Apify Results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [820, 400]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, company_name, company_domain, job_title, keyword_matched, icp_score, job_url\nFROM job_postings\nWHERE DATE(created_at) = CURRENT_DATE\n  AND id NOT IN (SELECT job_posting_id FROM contacts WHERE job_posting_id IS NOT NULL)\nORDER BY icp_score DESC\nLIMIT 50;",
+        "options": {}
+      },
+      "id": "node-get-unenriched",
+      "name": "Get Unenriched Postings",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [620, 200],
+      "credentials": {
+        "postgres": {
+          "name": "Hiring Tracker Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "node-split-postings",
+      "name": "Split Postings",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [820, 200]
+    },
+    {
+      "parameters": {
+        "url": "https://api.apollo.io/v1/mixed_people/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q_organization_name\": \"{{ $json.company_name }}\",\n  \"person_titles\": [\"Chief Marketing Officer\", \"CMO\", \"VP Marketing\", \"Head of Marketing\", \"Director of Marketing Analytics\", \"Marketing Analytics Manager\"],\n  \"per_page\": 5\n}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": false
+            }
+          }
+        }
+      },
+      "id": "node-apollo-search",
+      "name": "Apollo People Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1020, 200],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apollo API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-person",
+              "leftValue": "={{ $json.people.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-has-contact",
+      "name": "Has Contact?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1220, 200]
+    },
+    {
+      "parameters": {
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $env.GEMINI_MODEL }}:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"role\": \"user\",\n    \"parts\": [{\"text\": \"Write a 3-touch cold email sequence for a B2B marketing analytics company.\\n\\nCompany posting job: {{ $('Split Postings').item.json.company_name }}\\nJob title posted: {{ $('Split Postings').item.json.job_title }}\\nContact person: {{ $json.people[0].first_name }} {{ $json.people[0].last_name }}, {{ $json.people[0].title }}\\nICP Score: {{ $('Split Postings').item.json.icp_score }}/10\\n\\nReturn STRICT JSON only:\\n{\\\"touch_1\\\": {\\\"subject\\\": \\\"...\\\", \\\"body\\\": \\\"...\\\"},\\n \\\"touch_2\\\": {\\\"subject\\\": \\\"...\\\", \\\"body\\\": \\\"...\\\"},\\n \\\"touch_3\\\": {\\\"subject\\\": \\\"...\\\", \\\"body\\\": \\\"...\\\"}}\"}]\n  }],\n  \"generationConfig\": {\"responseMimeType\": \"application/json\"}\n}",
+        "options": {}
+      },
+      "id": "node-gemini-personalize",
+      "name": "Gemini: Generate Sequence",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1420, 160]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Gemini response and prepare Instantly payload\nconst geminiResp = $input.first().json;\nconst posting = $('Split Postings').first().json;\nconst apollo = $('Apollo People Search').first().json;\n\nlet sequence;\ntry {\n  const text = geminiResp.candidates[0].content.parts[0].text;\n  sequence = JSON.parse(text);\n} catch (e) {\n  throw new Error('Gemini parse error: ' + e.message);\n}\n\nconst person = apollo.people[0];\n\nreturn [{\n  json: {\n    email: person.email,\n    first_name: person.first_name || '',\n    last_name: person.last_name || '',\n    company_name: posting.company_name || '',\n    apollo_person_id: person.id,\n    job_posting_id: posting.id,\n    icp_score: posting.icp_score,\n    subject_t1: sequence.touch_1?.subject || '',\n    body_t1: sequence.touch_1?.body || '',\n    body_t2: sequence.touch_2?.body || '',\n    body_t3: sequence.touch_3?.body || '',\n    job_title_posted: posting.job_title,\n    job_url: posting.job_url,\n    keyword_matched: posting.keyword_matched\n  }\n}];"
+      },
+      "id": "node-parse-sequence",
+      "name": "Parse & Prepare Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1620, 160]
+    },
+    {
+      "parameters": {
+        "url": "https://api.instantly.ai/api/v2/leads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"campaign\": \"{{ $env.INSTANTLY_CAMPAIGN_ID }}\",\n  \"leads\": [{\n    \"email\": \"{{ $json.email }}\",\n    \"first_name\": \"{{ $json.first_name }}\",\n    \"last_name\": \"{{ $json.last_name }}\",\n    \"company_name\": \"{{ $json.company_name }}\",\n    \"custom_variables\": {\n      \"job_title\": \"{{ $json.job_title_posted }}\",\n      \"keyword_matched\": \"{{ $json.keyword_matched }}\",\n      \"ai_body_t1\": \"{{ $json.body_t1 }}\",\n      \"ai_body_t2\": \"{{ $json.body_t2 }}\",\n      \"ai_body_t3\": \"{{ $json.body_t3 }}\"\n    }\n  }],\n  \"skip_if_in_workspace\": true\n}",
+        "options": {}
+      },
+      "id": "node-instantly-add",
+      "name": "Instantly: Add Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1820, 160]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": {
+          "value": "outreach_sequences",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "contact_id": "={{ $('Save Contact to DB').item.json.id }}",
+            "job_posting_id": "={{ $('Parse & Prepare Lead').item.json.job_posting_id }}",
+            "instantly_lead_id": "={{ $json.leads[0].id }}",
+            "instantly_campaign_id": "={{ $env.INSTANTLY_CAMPAIGN_ID }}",
+            "sequence_status": "active",
+            "touch_count": 1,
+            "ai_generated_subject": "={{ $('Parse & Prepare Lead').item.json.subject_t1 }}",
+            "ai_generated_body_t1": "={{ $('Parse & Prepare Lead').item.json.body_t1 }}",
+            "ai_generated_body_t2": "={{ $('Parse & Prepare Lead').item.json.body_t2 }}",
+            "ai_generated_body_t3": "={{ $('Parse & Prepare Lead').item.json.body_t3 }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "node-save-sequence",
+      "name": "Save Sequence to DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [2020, 160],
+      "credentials": {
+        "postgres": {
+          "name": "Hiring Tracker Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "table": {
+          "value": "contacts",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "job_posting_id": "={{ $('Split Postings').item.json.id }}",
+            "company_domain": "={{ $('Split Postings').item.json.company_domain }}",
+            "first_name": "={{ $('Parse & Prepare Lead').item.json.first_name }}",
+            "last_name": "={{ $('Parse & Prepare Lead').item.json.last_name }}",
+            "email": "={{ $('Parse & Prepare Lead').item.json.email }}",
+            "email_confidence": 0.85,
+            "job_title": "={{ $('Apollo People Search').item.json.people[0].title }}",
+            "seniority": "={{ $('Apollo People Search').item.json.people[0].seniority }}",
+            "enrichment_source": "apollo",
+            "apollo_person_id": "={{ $('Parse & Prepare Lead').item.json.apollo_person_id }}"
+          }
+        },
+        "options": {
+          "onConflict": {
+            "action": "ignore"
+          }
+        }
+      },
+      "id": "node-save-contact",
+      "name": "Save Contact to DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [1820, 300],
+      "credentials": {
+        "postgres": {
+          "name": "Hiring Tracker Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "cond-tier1",
+              "leftValue": "={{ $('Split Postings').item.json.icp_score }}",
+              "rightValue": "={{ $env.TIER1_SCORE_THRESHOLD }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ]
+        }
+      },
+      "id": "node-is-tier1",
+      "name": "Is Tier 1?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2020, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=🎯 <b>TIER 1 HIRING SIGNAL</b>\n\n<b>Company:</b> {{ $('Split Postings').item.json.company_name }}\n<b>Posting:</b> {{ $('Split Postings').item.json.job_title }}\n<b>ICP Score:</b> {{ $('Split Postings').item.json.icp_score }}/10\n<b>Contact:</b> {{ $('Parse & Prepare Lead').item.json.first_name }} {{ $('Parse & Prepare Lead').item.json.last_name }}\n<b>Email:</b> <code>{{ $('Parse & Prepare Lead').item.json.email }}</code>\n<b>Job URL:</b> {{ $('Split Postings').item.json.job_url }}\n\n✅ Sequence activated in Instantly.ai",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "node-tg-alert",
+      "name": "Telegram Tier 1 Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [2220, 200],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  COUNT(DISTINCT jp.id) as jobs_today,\n  COUNT(DISTINCT c.id) as contacts_enriched,\n  COUNT(DISTINCT os.id) as sequences_started,\n  COUNT(DISTINCT CASE WHEN jp.icp_score >= 8 THEN jp.id END) as tier1_found\nFROM job_postings jp\nLEFT JOIN contacts c ON c.job_posting_id = jp.id\nLEFT JOIN outreach_sequences os ON os.contact_id = c.id\nWHERE DATE(jp.created_at) = CURRENT_DATE;",
+        "options": {}
+      },
+      "id": "node-daily-stats",
+      "name": "Get Daily Stats",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [2220, 400],
+      "credentials": {
+        "postgres": {
+          "name": "Hiring Tracker Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=📊 <b>Daily Hiring Signal Report</b>\n\n🔎 Jobs scanned: <b>{{ $json.jobs_today }}</b>\n👤 Contacts enriched: <b>{{ $json.contacts_enriched }}</b>\n📧 Sequences started: <b>{{ $json.sequences_started }}</b>\n🎯 Tier 1 companies: <b>{{ $json.tier1_found }}</b>",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "node-tg-summary",
+      "name": "Telegram Daily Summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [2420, 400],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "instantly-webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook-instantly",
+      "name": "Instantly Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 600],
+      "webhookId": "instantly-status-updates"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "=UPDATE outreach_sequences\nSET\n  sequence_status = CASE\n    WHEN '{{ $json.event_type }}' = 'lead.replied' THEN 'replied'\n    WHEN '{{ $json.event_type }}' = 'lead.unsubscribed' THEN 'unsubscribed'\n    WHEN '{{ $json.event_type }}' = 'lead.bounced' THEN 'bounced'\n    ELSE sequence_status\n  END,\n  first_reply_at = CASE\n    WHEN '{{ $json.event_type }}' = 'lead.replied' THEN COALESCE(first_reply_at, NOW())\n    ELSE first_reply_at\n  END,\n  first_open_at = CASE\n    WHEN '{{ $json.event_type }}' = 'lead.opened' THEN COALESCE(first_open_at, NOW())\n    ELSE first_open_at\n  END,\n  updated_at = NOW()\nWHERE instantly_lead_id = '{{ $json.lead_id }}';\n",
+        "options": {}
+      },
+      "id": "node-update-status",
+      "name": "Update Sequence Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [420, 600],
+      "credentials": {
+        "postgres": {
+          "name": "Hiring Tracker Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK"
+      },
+      "id": "node-webhook-respond",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [620, 600]
+    }
+  ],
+  "connections": {
+    "Daily 06:00 UTC": {
+      "main": [
+        [
+          {"node": "HH.ru Scraper", "type": "main", "index": 0},
+          {"node": "Trigger Apify LinkedIn Scraper", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "HH.ru Scraper": {
+      "main": [[{"node": "Get Unenriched Postings", "type": "main", "index": 0}]]
+    },
+    "Trigger Apify LinkedIn Scraper": {
+      "main": [[{"node": "Wait 60s for Apify", "type": "main", "index": 0}]]
+    },
+    "Wait 60s for Apify": {
+      "main": [[{"node": "Fetch Apify Results", "type": "main", "index": 0}]]
+    },
+    "Fetch Apify Results": {
+      "main": [[{"node": "Get Unenriched Postings", "type": "main", "index": 0}]]
+    },
+    "Get Unenriched Postings": {
+      "main": [[{"node": "Split Postings", "type": "main", "index": 0}]]
+    },
+    "Split Postings": {
+      "main": [[{"node": "Apollo People Search", "type": "main", "index": 0}]]
+    },
+    "Apollo People Search": {
+      "main": [[{"node": "Has Contact?", "type": "main", "index": 0}]]
+    },
+    "Has Contact?": {
+      "main": [
+        [{"node": "Gemini: Generate Sequence", "type": "main", "index": 0}],
+        [{"node": "Get Daily Stats", "type": "main", "index": 0}]
+      ]
+    },
+    "Gemini: Generate Sequence": {
+      "main": [[{"node": "Parse & Prepare Lead", "type": "main", "index": 0}]]
+    },
+    "Parse & Prepare Lead": {
+      "main": [
+        [{"node": "Instantly: Add Lead", "type": "main", "index": 0}],
+        [{"node": "Save Contact to DB", "type": "main", "index": 0}]
+      ]
+    },
+    "Instantly: Add Lead": {
+      "main": [[{"node": "Save Sequence to DB", "type": "main", "index": 0}]]
+    },
+    "Save Sequence to DB": {
+      "main": [[{"node": "Is Tier 1?", "type": "main", "index": 0}]]
+    },
+    "Save Contact to DB": {
+      "main": [[{"node": "Is Tier 1?", "type": "main", "index": 0}]]
+    },
+    "Is Tier 1?": {
+      "main": [
+        [{"node": "Telegram Tier 1 Alert", "type": "main", "index": 0}],
+        [{"node": "Get Daily Stats", "type": "main", "index": 0}]
+      ]
+    },
+    "Get Daily Stats": {
+      "main": [[{"node": "Telegram Daily Summary", "type": "main", "index": 0}]]
+    },
+    "Instantly Webhook": {
+      "main": [[{"node": "Update Sequence Status", "type": "main", "index": 0}]]
+    },
+    "Update Sequence Status": {
+      "main": [[{"node": "Respond OK", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Moscow",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "meta": {
+    "templateId": "hiring-signal-tracker-v1",
+    "instanceId": "hiring-tracker"
+  }
+}

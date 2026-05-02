@@ -1,0 +1,146 @@
+{
+  "name": "04 - Telegram Review Gate",
+  "description": "Human approval gate via Telegram. Routes approved articles to publishing, rejected back to generation.",
+  "nodes": [
+    {
+      "id": "review-webhook",
+      "name": "Receive Review Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "seo-review-gate",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "build-preview",
+      "name": "Build Telegram Preview",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst msg = [\n  '📝 *Новая статья на проверку*',\n  '',\n  `🔑 *Ключевое слово:* ${d.keyword}`,\n  `📊 *Слов:* ${d.word_count}`,\n  `🌐 *Язык:* ${d.language}`,\n  `📌 *ID:* ${d.article_id}`,\n  '',\n  `*Заголовок:*`,\n  d.title,\n  '',\n  '---',\n  '*Действия:*',\n  `✅ /approve_${d.article_id}`,\n  `✏️ /revise_${d.article_id} [комментарий]`,\n  `❌ /reject_${d.article_id} [причина]`\n].join('\\n');\nreturn [{\n  json: {\n    message: msg,\n    article_id: d.article_id,\n    keyword: d.keyword\n  }\n}];"
+      }
+    },
+    {
+      "id": "send-to-editor",
+      "name": "Send to Editor Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [680, 300],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_EDITOR_CHAT_ID}}",
+        "text": "={{$json.message}}",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    },
+    {
+      "id": "telegram-command-listener",
+      "name": "Listen for Editor Command",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [240, 600],
+      "parameters": {
+        "updates": ["message"],
+        "additionalFields": {}
+      }
+    },
+    {
+      "id": "parse-command",
+      "name": "Parse Approve/Revise/Reject Command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 600],
+      "parameters": {
+        "jsCode": "const text = $input.first().json.message?.text || '';\nconst approveMatch = text.match(/\\/approve_(\\d+)/);\nconst reviseMatch = text.match(/\\/revise_(\\d+)\\s*(.*)/);\nconst rejectMatch = text.match(/\\/reject_(\\d+)\\s*(.*)/);\n\nif (approveMatch) {\n  return [{json: {action: 'approve', article_id: parseInt(approveMatch[1])}}];\n} else if (reviseMatch) {\n  return [{json: {action: 'revise', article_id: parseInt(reviseMatch[1]), notes: reviseMatch[2] || ''}}];\n} else if (rejectMatch) {\n  return [{json: {action: 'reject', article_id: parseInt(rejectMatch[1]), reason: rejectMatch[2] || ''}}];\n}\nreturn [{json: {action: 'unknown', text}}];"
+      }
+    },
+    {
+      "id": "route-action",
+      "name": "Route by Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 2,
+      "position": [680, 600],
+      "parameters": {
+        "rules": {
+          "rules": [
+            {"outputKey": "approve", "conditions": {"string": [{"value1": "={{$json.action}}", "value2": "approve"}]}},
+            {"outputKey": "revise", "conditions": {"string": [{"value1": "={{$json.action}}", "value2": "revise"}]}},
+            {"outputKey": "reject", "conditions": {"string": [{"value1": "={{$json.action}}", "value2": "reject"}]}}
+          ]
+        }
+      }
+    },
+    {
+      "id": "trigger-publishing",
+      "name": "Trigger Publishing Pipeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [900, 500],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.N8N_WEBHOOK_BASE_URL}}/webhook/seo-publish",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {"article_id": "={{$json.article_id}}"}
+      }
+    },
+    {
+      "id": "update-db-approved",
+      "name": "Update DB: approved",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1100, 500],
+      "parameters": {
+        "command": "docker exec seo-factory-postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -c \"UPDATE articles SET status='approved' WHERE id={{$json.article_id}}\""
+      }
+    },
+    {
+      "id": "send-revise-to-generator",
+      "name": "Send Revise Notes to Generator",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [900, 650],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.N8N_WEBHOOK_BASE_URL}}/webhook/seo-brief-ready",
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "article_id": "={{$json.article_id}}",
+          "revision_notes": "={{$json.notes}}",
+          "action": "revise"
+        }
+      }
+    },
+    {
+      "id": "notify-rejected",
+      "name": "Notify Rejection",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [900, 800],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_EDITOR_CHAT_ID}}",
+        "text": "❌ Article {{$json.article_id}} rejected.\nReason: {{$json.reason}}\nStatus updated in Airtable."
+      }
+    }
+  ],
+  "connections": {
+    "Receive Review Request": {"main": [[{"node": "Build Telegram Preview"}]]},
+    "Build Telegram Preview": {"main": [[{"node": "Send to Editor Telegram"}]]},
+    "Listen for Editor Command": {"main": [[{"node": "Parse Approve/Revise/Reject Command"}]]},
+    "Parse Approve/Revise/Reject Command": {"main": [[{"node": "Route by Action"}]]},
+    "Route by Action": {
+      "main": [
+        [{"node": "Trigger Publishing Pipeline"}],
+        [{"node": "Send Revise Notes to Generator"}],
+        [{"node": "Notify Rejection"}]
+      ]
+    },
+    "Trigger Publishing Pipeline": {"main": [[{"node": "Update DB: approved"}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["seo", "telegram-gate", "phase-4"]
+}

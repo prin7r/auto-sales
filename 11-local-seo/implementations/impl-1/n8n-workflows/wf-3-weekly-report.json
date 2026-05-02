@@ -1,0 +1,109 @@
+{
+  "name": "Local SEO — WF-3 Weekly Report (Metrica + Search Atlas → Telegram + Sheets)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 9 * * 1" }]
+        }
+      },
+      "name": "Monday 9am Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [250, 300],
+      "id": "monday-trigger"
+    },
+    {
+      "parameters": {
+        "url": "=https://api-metrika.yandex.net/stat/v1/data?ids={{ $env.YANDEX_METRICA_COUNTER_ID }}&metrics=ym:s:visits,ym:s:users,ym:s:bounceRate&dimensions=ym:s:lastTrafficSource&date1=7daysAgo&date2=today&sort=-ym:s:visits",
+        "method": "GET",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "Authorization", "value": "=OAuth {{ $env.YANDEX_METRICA_TOKEN }}" }
+            ]
+          }
+        }
+      },
+      "name": "Yandex Metrica — 7-Day Traffic",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [450, 200],
+      "id": "metrica-traffic"
+    },
+    {
+      "parameters": {
+        "url": "=https://api-metrika.yandex.net/stat/v1/data?ids={{ $env.YANDEX_METRICA_COUNTER_ID }}&metrics=ym:s:visits&dimensions=ym:s:sourceMedium&filters=ym:s:sourceMedium=='organic'&date1=7daysAgo&date2=today",
+        "method": "GET",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "Authorization", "value": "=OAuth {{ $env.YANDEX_METRICA_TOKEN }}" }
+            ]
+          }
+        }
+      },
+      "name": "Yandex Metrica — Organic Traffic",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [450, 400],
+      "id": "metrica-organic"
+    },
+    {
+      "parameters": {
+        "jsCode": "const trafficData = $('Yandex Metrica — 7-Day Traffic').first().json;\nconst organicData = $('Yandex Metrica — Organic Traffic').first().json;\n\nconst totalVisits = trafficData.totals?.[0] || 0;\nconst totalUsers = trafficData.totals?.[1] || 0;\nconst avgBounce = trafficData.totals?.[2] || 0;\n\nconst organicVisits = organicData.totals?.[0] || 0;\nconst organicShare = totalVisits > 0 ? Math.round((organicVisits / totalVisits) * 100) : 0;\n\nconst reportDate = new Date().toLocaleDateString('ru-RU', { day: '2-digit', month: 'long', year: 'numeric' });\nconst weekStart = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' });\nconst weekEnd = new Date().toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' });\n\nreturn [{ json: {\n  report_date: reportDate,\n  period: `${weekStart} – ${weekEnd}`,\n  total_visits: totalVisits,\n  total_users: totalUsers,\n  bounce_rate: Math.round(avgBounce),\n  organic_visits: organicVisits,\n  organic_share_pct: organicShare,\n  timestamp: new Date().toISOString()\n}}];"
+      },
+      "name": "Aggregate Weekly Metrics",
+      "type": "n8n-nodes-base.code",
+      "position": [650, 300],
+      "id": "aggregate-metrics"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_TEAM_CHAT_ID }}\",\n  \"text\": \"📊 <b>Local SEO Недельный дайджест</b>\\n📅 {{ $json.period }}\\n\\n<b>Яндекс.Метрика:</b>\\n👥 Визиты: {{ $json.total_visits }}\\n🧑 Пользователи: {{ $json.total_users }}\\n📉 Отказы: {{ $json.bounce_rate }}%\\n\\n<b>Органический трафик:</b>\\n🔍 Визиты из поиска: {{ $json.organic_visits }}\\n📈 Доля органики: {{ $json.organic_share_pct }}%\\n\\n🔗 Подробнее: Яндекс.Метрика + Search Atlas\",\n  \"parse_mode\": \"HTML\"\n}"
+        }
+      },
+      "name": "Telegram — Weekly Digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [850, 300],
+      "id": "telegram-digest"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": { "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}" },
+        "sheetName": "Weekly Reports",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Report Date": "={{ $('Aggregate Weekly Metrics').first().json.report_date }}",
+            "Period": "={{ $('Aggregate Weekly Metrics').first().json.period }}",
+            "Total Visits": "={{ $('Aggregate Weekly Metrics').first().json.total_visits }}",
+            "Total Users": "={{ $('Aggregate Weekly Metrics').first().json.total_users }}",
+            "Bounce Rate %": "={{ $('Aggregate Weekly Metrics').first().json.bounce_rate }}",
+            "Organic Visits": "={{ $('Aggregate Weekly Metrics').first().json.organic_visits }}",
+            "Organic Share %": "={{ $('Aggregate Weekly Metrics').first().json.organic_share_pct }}"
+          }
+        }
+      },
+      "name": "Google Sheets — Log Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [1050, 300],
+      "id": "sheets-log"
+    }
+  ],
+  "connections": {
+    "Monday 9am Trigger": {
+      "main": [
+        [{ "node": "Yandex Metrica — 7-Day Traffic", "type": "main", "index": 0 }],
+        [{ "node": "Yandex Metrica — Organic Traffic", "type": "main", "index": 0 }]
+      ]
+    },
+    "Yandex Metrica — 7-Day Traffic": { "main": [[{ "node": "Aggregate Weekly Metrics", "type": "main", "index": 0 }]] },
+    "Yandex Metrica — Organic Traffic": { "main": [[{ "node": "Aggregate Weekly Metrics", "type": "main", "index": 0 }]] },
+    "Aggregate Weekly Metrics": { "main": [[{ "node": "Telegram — Weekly Digest", "type": "main", "index": 0 }]] },
+    "Telegram — Weekly Digest": { "main": [[{ "node": "Google Sheets — Log Report", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

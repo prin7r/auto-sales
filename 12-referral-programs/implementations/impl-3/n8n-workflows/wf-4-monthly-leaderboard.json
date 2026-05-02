@@ -1,0 +1,120 @@
+{
+  "name": "WF-4: Monthly Leaderboard → Telegram Partner Channel",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "months" }],
+          "triggerAtDay": 1,
+          "triggerAtHour": 12
+        }
+      },
+      "name": "Schedule: 1st of Month 12:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get previous month name in Russian\nconst now = new Date();\nconst prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);\nconst monthNames = [\n  'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',\n  'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'\n];\nconst monthName = monthNames[prevMonth.getMonth()];\nconst year = prevMonth.getFullYear();\nreturn [{ month_label: `${monthName} ${year}`, month_start: prevMonth.toISOString().split('T')[0] }];"
+      },
+      "name": "Code: Get Previous Month",
+      "type": "n8n-nodes-base.code",
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT p.name, p.company, p.ref_code, p.commission_tier, COUNT(r.id) FILTER (WHERE r.created_at >= date_trunc('month', NOW() - INTERVAL '1 month') AND r.created_at < date_trunc('month', NOW())) AS month_referrals, COUNT(r.id) FILTER (WHERE r.status IN ('closed_won', 'paid') AND r.deal_closed_at >= date_trunc('month', NOW() - INTERVAL '1 month') AND r.deal_closed_at < date_trunc('month', NOW())) AS month_closed, COALESCE(SUM(r.deal_value) FILTER (WHERE r.status IN ('closed_won', 'paid') AND r.deal_closed_at >= date_trunc('month', NOW() - INTERVAL '1 month') AND r.deal_closed_at < date_trunc('month', NOW())), 0)::int AS month_value FROM partners p LEFT JOIN referrals r ON r.partner_id = p.id WHERE p.status = 'active' GROUP BY p.name, p.company, p.ref_code, p.commission_tier HAVING COUNT(r.id) FILTER (WHERE r.created_at >= date_trunc('month', NOW() - INTERVAL '1 month') AND r.created_at < date_trunc('month', NOW())) > 0 ORDER BY month_closed DESC, month_referrals DESC LIMIT 10",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Monthly Leaderboard",
+      "type": "n8n-nodes-base.postgres",
+      "position": [640, 300],
+      "credentials": { "postgres": { "name": "PostgreSQL Referral" } }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT COUNT(DISTINCT partner_id) as active_partners, COUNT(*) as total_referrals, COUNT(*) FILTER (WHERE status IN ('closed_won', 'paid') AND deal_closed_at >= date_trunc('month', NOW() - INTERVAL '1 month') AND deal_closed_at < date_trunc('month', NOW())) as closed_deals, COALESCE(SUM(deal_value) FILTER (WHERE status IN ('closed_won', 'paid') AND deal_closed_at >= date_trunc('month', NOW() - INTERVAL '1 month') AND deal_closed_at < date_trunc('month', NOW())), 0)::int as total_value FROM referrals WHERE created_at >= date_trunc('month', NOW() - INTERVAL '1 month') AND created_at < date_trunc('month', NOW())",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Monthly Stats",
+      "type": "n8n-nodes-base.postgres",
+      "position": [640, 480],
+      "credentials": { "postgres": { "name": "PostgreSQL Referral" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build leaderboard Telegram message\nconst leaders = $('PostgreSQL: Monthly Leaderboard').all();\nconst stats = $('PostgreSQL: Monthly Stats').first().json;\nconst monthLabel = $('Code: Get Previous Month').first().json.month_label;\n\nconst medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];\n\nlet leaderboardText = '';\nif (leaders.length === 0) {\n  leaderboardText = 'Нет активных партнёров за этот месяц';\n} else {\n  leaderboardText = leaders.map((p, i) => {\n    const medal = medals[i] || `${i+1}.`;\n    const tier = p.json.commission_tier === 'gold' ? '🌟' : p.json.commission_tier === 'silver' ? '⭐' : '';\n    const company = p.json.company ? ` (${p.json.company})` : '';\n    return `${medal} *${p.json.name}*${company}${tier}\\n   Рефералов: ${p.json.month_referrals} | Закрыто: ${p.json.month_closed}`;\n  }).join('\\n\\n');\n}\n\nconst message = `🏆 *Топ партнёров за ${monthLabel}*\n\n${leaderboardText}\n\n📊 *Итого за месяц:*\n• Активных партнёров: ${stats.active_partners}\n• Всего рефералов: ${stats.total_referrals}\n• Закрытых сделок: ${stats.closed_deals}\n• Объём: ₽${parseInt(stats.total_value || 0).toLocaleString('ru-RU')}\n\nПродолжайте в том же духе! Приглашайте клиентов и зарабатывайте вместе с нами 🚀`;\n\nreturn [{ message, active_partners: stats.active_partners }];"
+      },
+      "name": "Code: Build Leaderboard Message",
+      "type": "n8n-nodes-base.code",
+      "position": [860, 380]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [{ "value1": "={{ $json.active_partners }}", "operation": "largerEqual", "value2": 1 }]
+        }
+      },
+      "name": "IF: Has Active Partners?",
+      "type": "n8n-nodes-base.if",
+      "position": [1080, 380]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_PARTNERS_CHANNEL_ID }}",
+        "text": "={{ $('Code: Build Leaderboard Message').first().json.message }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: Post to Partner Channel",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1300, 260],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "📋 *Ежемесячный отчёт: Партнёрская программа*\n\nМесяц: {{ $('Code: Get Previous Month').first().json.month_label }}\nАктивных партнёров: 0\nРефералов: 0\n\nВремя активировать партнёров! Напомните о программе.",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: No Partners Alert",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1300, 500],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "✅ Лидерборд опубликован в канале партнёров\nМесяц: {{ $('Code: Get Previous Month').first().json.month_label }}",
+        "additionalFields": {}
+      },
+      "name": "Telegram: Internal Confirm",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1520, 260],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    }
+  ],
+  "connections": {
+    "Schedule: 1st of Month 12:00": { "main": [[{ "node": "Code: Get Previous Month", "type": "main", "index": 0 }]] },
+    "Code: Get Previous Month": {
+      "main": [
+        [
+          { "node": "PostgreSQL: Monthly Leaderboard", "type": "main", "index": 0 },
+          { "node": "PostgreSQL: Monthly Stats", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "PostgreSQL: Monthly Leaderboard": { "main": [[{ "node": "Code: Build Leaderboard Message", "type": "main", "index": 0 }]] },
+    "PostgreSQL: Monthly Stats": { "main": [[{ "node": "Code: Build Leaderboard Message", "type": "main", "index": 0 }]] },
+    "Code: Build Leaderboard Message": { "main": [[{ "node": "IF: Has Active Partners?", "type": "main", "index": 0 }]] },
+    "IF: Has Active Partners?": {
+      "main": [
+        [{ "node": "Telegram: Post to Partner Channel", "type": "main", "index": 0 }],
+        [{ "node": "Telegram: No Partners Alert", "type": "main", "index": 0 }]
+      ]
+    },
+    "Telegram: Post to Partner Channel": { "main": [[{ "node": "Telegram: Internal Confirm", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

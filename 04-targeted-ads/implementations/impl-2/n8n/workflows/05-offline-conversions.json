@@ -1,0 +1,157 @@
+{
+  "name": "05 — HubSpot → Offline Conversions Upload",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "cronExpression", "expression": "0 */4 * * *" }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Every 4 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300],
+      "notes": "Checks for new HubSpot stage changes every 4 hours"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.hubapi.com/crm/v3/objects/deals/search",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.HUBSPOT_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"filterGroups\": [{\n    \"filters\": [\n      {\n        \"propertyName\": \"dealstage\",\n        \"operator\": \"IN\",\n        \"values\": [\"{{ $env.HUBSPOT_STAGE_MQL }}\", \"{{ $env.HUBSPOT_STAGE_WON }}\"]\n      },\n      {\n        \"propertyName\": \"hs_lastmodifieddate\",\n        \"operator\": \"GTE\",\n        \"value\": \"{{ $now.minus({hours: 5}).toMillis() }}\"\n      }\n    ]\n  }],\n  \"properties\": [\n    \"dealname\",\n    \"dealstage\",\n    \"amount\",\n    \"closedate\",\n    \"description\",\n    \"createdate\",\n    \"hs_lastmodifieddate\"\n  ],\n  \"associations\": [\"contacts\"],\n  \"limit\": 50\n}"
+      },
+      "id": "fetch-new-deals",
+      "name": "Fetch Recent Stage Changes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300],
+      "notes": "Find deals that changed to MQL or Won in the last 5 hours"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "id": "has-deals",
+              "leftValue": "={{ $json.total || 0 }}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ]
+        }
+      },
+      "id": "has-deals",
+      "name": "Has New Conversions?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Transform HubSpot deals to conversion events format\nconst response = $input.first().json;\nconst deals = response.results || [];\n\nconst googleConversions = [];\nconst metaEvents = [];\n\nfor (const deal of deals) {\n  const props = deal.properties;\n  const amount = parseFloat(props.amount || 0);\n  const stage = props.dealstage;\n  const description = props.description || '';\n  \n  // Extract GCLID from description (set by n8n when creating deal)\n  const gclidMatch = description.match(/GCLID:\\s*([^\\n]+)/);\n  const gclid = gclidMatch?.[1]?.trim();\n  \n  // Extract email from description\n  const emailMatch = description.match(/Email:\\s*([^\\n]+)/);\n  const email = emailMatch?.[1]?.trim();\n  \n  // Map stage to event type\n  const isMql = stage === process.env.HUBSPOT_STAGE_MQL;\n  const isWon = stage === process.env.HUBSPOT_STAGE_WON;\n  \n  if (email || gclid) {\n    // Google conversion\n    googleConversions.push({\n      gclid: gclid || null,\n      email: email || null,\n      conversion_time: props.hs_lastmodifieddate || new Date().toISOString(),\n      conversion_value: isWon ? amount : (amount * 0.1), // MQL = 10% of deal value\n      conversion_name: isWon ? 'Deal Won' : 'MQL Created',\n    });\n    \n    // Meta event\n    metaEvents.push({\n      email: email || 'noreply@placeholder.com',\n      event_name: isWon ? 'Purchase' : 'Lead',\n      event_value_usd: isWon ? amount : (amount * 0.1),\n      deal_id: deal.id,\n    });\n  }\n}\n\nreturn [{ json: {\n  google_conversions: googleConversions,\n  meta_events: metaEvents,\n  deal_count: deals.length,\n  processable: googleConversions.length,\n} }];"
+      },
+      "id": "prepare-conversions",
+      "name": "Prepare Conversion Events",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.PYTHON_API_URL }}/conversions/google",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"conversions\": {{ JSON.stringify($json.google_conversions) }}}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "upload-google-conv",
+      "name": "Upload Google Conversions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, 150]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.PYTHON_API_URL }}/conversions/meta",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"events\": {{ JSON.stringify($node['Prepare Conversion Events'].json.meta_events) }}}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "send-meta-events",
+      "name": "Send Meta CAPI Events",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const googleResult = $node['Upload Google Conversions'].json;\nconst metaResult = $node['Send Meta CAPI Events'].json;\nconst prep = $node['Prepare Conversion Events'].json;\n\nconst msg = [\n  `🔄 *Конверсии загружены*`,\n  ``,\n  `Сделок обработано: ${prep.deal_count}`,\n  `С идентификаторами: ${prep.processable}`,\n  ``,\n  `🔵 Google:`,\n  `  Загружено: ${googleResult.uploaded || 0}`,\n  googleResult.partial_errors?.length ? `  Ошибки: ${googleResult.partial_errors.join(', ')}` : '',\n  ``,\n  `🟣 Meta CAPI:`,\n  `  Событий: ${metaResult.total_events || 0}`,\n  `  Успешно: ${metaResult.results?.filter(r => r.status === 'success').length || 0}`,\n].filter(l => l !== '').join('\\n');\n\nreturn [{ json: { message: msg } }];"
+      },
+      "id": "build-conv-report",
+      "name": "Build Conversion Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, 225]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "send-conv-report",
+      "name": "Send Conversion Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1500, 225]
+    }
+  ],
+  "connections": {
+    "Every 4 Hours": {
+      "main": [[ { "node": "Fetch Recent Stage Changes", "type": "main", "index": 0 } ]]
+    },
+    "Fetch Recent Stage Changes": {
+      "main": [[ { "node": "Has New Conversions?", "type": "main", "index": 0 } ]]
+    },
+    "Has New Conversions?": {
+      "main": [
+        [ { "node": "Prepare Conversion Events", "type": "main", "index": 0 } ],
+        []
+      ]
+    },
+    "Prepare Conversion Events": {
+      "main": [
+        [ { "node": "Upload Google Conversions", "type": "main", "index": 0 } ],
+        [ { "node": "Send Meta CAPI Events", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Upload Google Conversions": {
+      "main": [[ { "node": "Build Conversion Report", "type": "main", "index": 0 } ]]
+    },
+    "Send Meta CAPI Events": {
+      "main": [[ { "node": "Build Conversion Report", "type": "main", "index": 0 } ]]
+    },
+    "Build Conversion Report": {
+      "main": [[ { "node": "Send Conversion Report", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "description": "Every 4h: finds HubSpot deals that moved to MQL/Won stage. Uploads conversions to Google Enhanced Conversions AND sends events to Meta Conversions API. This trains both platforms' AI on real revenue signals."
+  }
+}

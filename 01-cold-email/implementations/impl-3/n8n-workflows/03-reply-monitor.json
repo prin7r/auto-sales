@@ -1,0 +1,140 @@
+{
+  "name": "03 - Reply Monitor: Both Pipelines (15 min)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "minutes", "minutesInterval": 15 }]
+        }
+      },
+      "id": "schedule",
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.INSTANTLY_API_URL }}/reply/list",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.INSTANTLY_API_KEY }}" }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "campaign_id", "value": "={{ $env.INSTANTLY_CAMPAIGN_ID }}" },
+            { "name": "limit", "value": "50" },
+            { "name": "reply_status", "value": "unread" }
+          ]
+        }
+      },
+      "id": "fetch-instantly-replies",
+      "name": "Fetch Instantly Replies (Global)",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.COLDY_API_URL }}/campaigns/{{ $env.COLDY_CAMPAIGN_ID_RU }}/replies",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.COLDY_API_KEY }}" }
+          ]
+        }
+      },
+      "id": "fetch-coldy-replies",
+      "name": "Fetch Coldy Replies (RU)",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [460, 400]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineAll",
+        "options": {}
+      },
+      "id": "merge-replies",
+      "name": "Merge All Replies",
+      "type": "n8n-nodes-base.merge",
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" },
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "body": "={\n  \"model\": \"claude-haiku-4-5\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Classify this email reply into one of these intents:\\n- interested\\n- not_interested  \\n- question\\n- scheduling\\n- unsubscribe\\n- out_of_office\\n- auto_reply\\n\\nReply text:\\n{{ $json.reply_body || $json.reply_text }}\\n\\nReturn JSON only:\\n{\\\"intent\\\": \\\"...\\\", \\\"confidence\\\": 0.0-1.0, \\\"summary\\\": \\\"...\\\"}\"\n    }\n  ]\n}"
+      },
+      "id": "claude-classify",
+      "name": "Claude: Classify Intent",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const classification = JSON.parse($input.item.json.content[0].text.match(/\\{[\\s\\S]*\\}/)[0]);\nconst isHot = ['interested', 'scheduling'].includes(classification.intent);\n\nreturn {\n  ...classification,\n  is_hot: isHot,\n  original_reply: $('Merge All Replies').item.json\n};"
+      },
+      "id": "prepare-routing",
+      "name": "Prepare Routing Data",
+      "type": "n8n-nodes-base.code",
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.is_hot }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ]
+        }
+      },
+      "id": "is-hot",
+      "name": "Is Hot Lead?",
+      "type": "n8n-nodes-base.filter",
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "sendBody": true,
+        "body": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_HOT_LEADS_CHAT_ID }}\",\n  \"parse_mode\": \"HTML\",\n  \"text\": \"🔥 <b>HOT LEAD</b>\\n\\n<b>Email:</b> {{ $json.original_reply.lead_email }}\\n<b>Intent:</b> {{ $json.intent }}\\n<b>Confidence:</b> {{ ($json.confidence * 100).toFixed(0) }}%\\n\\n<b>Summary:</b> {{ $json.summary }}\\n\\n<b>Reply:</b>\\n<i>{{ ($json.original_reply.reply_body || $json.original_reply.reply_text || '').slice(0, 300) }}</i>\"\n}"
+      },
+      "id": "telegram-hot-alert",
+      "name": "Telegram: Hot Lead Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1560, 220]
+    }
+  ],
+  "connections": {
+    "Every 15 minutes": {
+      "main": [
+        [{ "node": "Fetch Instantly Replies (Global)", "type": "main", "index": 0 }],
+        [{ "node": "Fetch Coldy Replies (RU)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Instantly Replies (Global)": { "main": [[{ "node": "Merge All Replies", "type": "main", "index": 0 }]] },
+    "Fetch Coldy Replies (RU)": { "main": [[{ "node": "Merge All Replies", "type": "main", "index": 1 }]] },
+    "Merge All Replies": { "main": [[{ "node": "Claude: Classify Intent", "type": "main", "index": 0 }]] },
+    "Claude: Classify Intent": { "main": [[{ "node": "Prepare Routing Data", "type": "main", "index": 0 }]] },
+    "Prepare Routing Data": { "main": [[{ "node": "Is Hot Lead?", "type": "main", "index": 0 }]] },
+    "Is Hot Lead?": { "main": [[{ "node": "Telegram: Hot Lead Alert", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["reply-monitor", "both-pipelines", "claude"]
+}

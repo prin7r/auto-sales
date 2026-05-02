@@ -1,0 +1,87 @@
+{
+  "name": "Wazzup Lead Intake → Kommo",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wazzup-intake",
+        "responseMode": "responseNode"
+      },
+      "name": "Webhook: Wazzup",
+      "type": "n8n-nodes-base.webhook",
+      "position": [240, 300],
+      "webhookId": "wazzup-intake"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json;\nconst messages = body.messages || [];\nif (!messages.length) return [];\n\nconst msg = messages[0];\nreturn [{\n  json: {\n    platform: msg.channelType || 'telegram',\n    chatId: msg.chatId || '',\n    senderName: msg.senderName || 'Unknown',\n    text: (msg.text || '').trim(),\n    channelId: msg.channelId || '',\n    timestamp: msg.timestamp || new Date().toISOString()\n  }\n}];"
+      },
+      "name": "Parse Wazzup Event",
+      "type": "n8n-nodes-base.code",
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.text }}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "name": "Has Text?",
+      "type": "n8n-nodes-base.if",
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://api:8001/webhooks/wazzup",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "messages", "value": "={{ [$json] }}" }
+          ]
+        },
+        "responseFormat": "json"
+      },
+      "name": "Forward to API",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"ok\": true }"
+      },
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [1120, 300]
+    }
+  ],
+  "connections": {
+    "Webhook: Wazzup": {
+      "main": [[ { "node": "Parse Wazzup Event", "type": "main", "index": 0 } ]]
+    },
+    "Parse Wazzup Event": {
+      "main": [[ { "node": "Has Text?", "type": "main", "index": 0 } ]]
+    },
+    "Has Text?": {
+      "main": [
+        [ { "node": "Forward to API", "type": "main", "index": 0 } ],
+        [ { "node": "Respond OK", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Forward to API": {
+      "main": [[ { "node": "Respond OK", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": {
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "last",
+    "saveManualExecutions": true
+  }
+}

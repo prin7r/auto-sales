@@ -1,0 +1,171 @@
+{
+  "name": "WF-1: Yandex Review Responder (Daily)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days" }],
+          "triggerAtHour": 9
+        }
+      },
+      "name": "Schedule: Daily 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.business.yandex.ru/v1/companies/{{ $env.YANDEX_ORG_ID }}/reviews",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": {
+          "name": "Authorization",
+          "value": "OAuth {{ $env.YANDEX_OAUTH_TOKEN }}"
+        },
+        "queryParameters": {
+          "parameters": [
+            { "name": "limit", "value": "50" },
+            { "name": "from_date", "value": "={{ $now.minus({hours: 24}).toISO() }}" }
+          ]
+        },
+        "options": { "response": { "response": { "responseFormat": "json" } } }
+      },
+      "name": "Yandex Business: Fetch New Reviews",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Yandex reviews and prepare for processing\nconst data = $input.first().json;\nconst reviews = data.reviews || data.items || [];\n\nif (reviews.length === 0) {\n  return [{ no_reviews: true, count: 0 }];\n}\n\nconst result = reviews\n  .filter(r => !r.response) // Only unanswered reviews\n  .map(r => ({\n    review_id: r.id || r.review_id,\n    rating: r.rating || r.grade || 5,\n    text: r.text || r.comment || '',\n    author: r.author_name || r.user_name || 'Анонимный пользователь',\n    date: r.date || r.created_at,\n    needs_escalation: r.rating <= 3 || \n      ['мошенники', 'обман', 'суд', 'полиция'].some(kw => (r.text || '').toLowerCase().includes(kw))\n  }));\n\nreturn result.length > 0 ? result : [{ no_unanswered: true, total_reviews: reviews.length }];"
+      },
+      "name": "Code: Parse Reviews",
+      "type": "n8n-nodes-base.code",
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            { "value1": "={{ $json.no_reviews || $json.no_unanswered }}", "value2": false }
+          ]
+        }
+      },
+      "name": "IF: Has Reviews to Process?",
+      "type": "n8n-nodes-base.if",
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.needs_escalation }}", "value2": true }]
+        }
+      },
+      "name": "IF: Needs Escalation?",
+      "type": "n8n-nodes-base.if",
+      "position": [1080, 200]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "⚠️ *Yandex: Требует внимания — {{ $json.rating }}★*\n\nАвтор: {{ $json.author }}\nОтзыв: {{ $json.text.substring(0, 300) }}\n\n*Действие:* Ответьте вручную в Яндекс.Бизнес\nID отзыва: {{ $json.review_id }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: Escalate to Team",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1300, 100],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build Claude prompt based on rating\nconst item = $input.first().json;\nconst businessName = $env.BUSINESS_NAME || 'Наша компания';\nconst domain = 'yourcompany.ru';\n\nlet systemPrompt, userPrompt;\n\nif (item.rating >= 4) {\n  systemPrompt = 'Ты — специалист по работе с клиентами компании по маркетинговой аналитике. Пишешь ответы на положительные отзывы на Яндекс.Картах. Тон: профессиональный, тёплый, благодарный. Никогда не повторяй одни и те же фразы. Длина: 2-3 предложения, максимум 300 символов.';\n  userPrompt = `Клиент оставил отзыв на ${item.rating} звёзд: \"${item.text}\"\n\nНаша компания: ${businessName} — платформа маркетинговой аналитики.\nИмя клиента: ${item.author}\n\nНапиши искренний ответ. Упомяни что-то конкретное из отзыва. Подпиши: «Команда ${businessName}»`;\n} else {\n  systemPrompt = 'Ты — специалист по работе с клиентами B2B компании. Пишешь ответы на нейтральные/негативные отзывы. Тон: профессиональный, сочувствующий. Предложи конкретный следующий шаг. Длина: 3-4 предложения.';\n  userPrompt = `Клиент оставил нейтральный отзыв на ${item.rating} звезды: \"${item.text}\"\n\nНаша компания: ${businessName}.\nОтвет должен: 1) Признать обратную связь 2) Показать что мы улучшаемся 3) Предложить связаться: support@${domain}\nПодпиши: «Команда ${businessName}»`;\n}\n\nreturn [{ ...item, system_prompt: systemPrompt, user_prompt: userPrompt }];"
+      },
+      "name": "Code: Build Claude Prompt",
+      "type": "n8n-nodes-base.code",
+      "position": [1300, 340]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" },
+        "sendBody": true,
+        "bodyContentType": "json",
+        "jsonBody": "={\n  \"model\": \"claude-haiku-4-5\",\n  \"max_tokens\": 300,\n  \"system\": {{ JSON.stringify($json.system_prompt) }},\n  \"messages\": [{\"role\": \"user\", \"content\": {{ JSON.stringify($json.user_prompt) }} }]\n}",
+        "options": {
+          "response": { "response": { "responseFormat": "json" } },
+          "headers": { "parameters": [{ "name": "anthropic-version", "value": "2023-06-01" }] }
+        }
+      },
+      "name": "Claude API: Generate RU Response",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1520, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract generated text\nconst response = $('Claude API: Generate RU Response').first().json;\nconst reviewData = $('Code: Build Claude Prompt').first().json;\n\nconst generatedText = response.content?.[0]?.text || '';\nconst wordCount = generatedText.trim().split(/\\s+/).length;\n\nif (wordCount < 5) {\n  throw new Error(`Claude response too short: \"${generatedText}\"`);\n}\n\nreturn [{\n  review_id: reviewData.review_id,\n  generated_response: generatedText.trim(),\n  rating: reviewData.rating,\n  author: reviewData.author,\n  original_review: reviewData.text.substring(0, 100)\n}];"
+      },
+      "name": "Code: Extract Response Text",
+      "type": "n8n-nodes-base.code",
+      "position": [1740, 340]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.business.yandex.ru/v1/companies/{{ $env.YANDEX_ORG_ID }}/reviews/{{ $json.review_id }}/reply",
+        "method": "POST",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": { "name": "Authorization", "value": "OAuth {{ $env.YANDEX_OAUTH_TOKEN }}" },
+        "sendBody": true,
+        "bodyContentType": "json",
+        "jsonBody": "={ \"text\": {{ JSON.stringify($json.generated_response) }} }"
+      },
+      "name": "Yandex Business: Post Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1960, 340]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "✅ *Яндекс.Отзыв: Ответ опубликован*\n\n{{ $json.rating }}★ от {{ $json.author }}\nОтзыв: {{ $json.original_review }}...\n\nОтвет: {{ $json.generated_response.substring(0, 200) }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: Confirm Posted",
+      "type": "n8n-nodes-base.telegram",
+      "position": [2180, 340],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "📋 Яндекс отзывы: новых отзывов нет за последние 24ч",
+        "additionalFields": {}
+      },
+      "name": "Telegram: No Reviews",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1080, 480],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    }
+  ],
+  "connections": {
+    "Schedule: Daily 09:00": { "main": [[{ "node": "Yandex Business: Fetch New Reviews", "type": "main", "index": 0 }]] },
+    "Yandex Business: Fetch New Reviews": { "main": [[{ "node": "Code: Parse Reviews", "type": "main", "index": 0 }]] },
+    "Code: Parse Reviews": { "main": [[{ "node": "IF: Has Reviews to Process?", "type": "main", "index": 0 }]] },
+    "IF: Has Reviews to Process?": {
+      "main": [
+        [{ "node": "IF: Needs Escalation?", "type": "main", "index": 0 }],
+        [{ "node": "Telegram: No Reviews", "type": "main", "index": 0 }]
+      ]
+    },
+    "IF: Needs Escalation?": {
+      "main": [
+        [{ "node": "Telegram: Escalate to Team", "type": "main", "index": 0 }],
+        [{ "node": "Code: Build Claude Prompt", "type": "main", "index": 0 }]
+      ]
+    },
+    "Code: Build Claude Prompt": { "main": [[{ "node": "Claude API: Generate RU Response", "type": "main", "index": 0 }]] },
+    "Claude API: Generate RU Response": { "main": [[{ "node": "Code: Extract Response Text", "type": "main", "index": 0 }]] },
+    "Code: Extract Response Text": { "main": [[{ "node": "Yandex Business: Post Reply", "type": "main", "index": 0 }]] },
+    "Yandex Business: Post Reply": { "main": [[{ "node": "Telegram: Confirm Posted", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

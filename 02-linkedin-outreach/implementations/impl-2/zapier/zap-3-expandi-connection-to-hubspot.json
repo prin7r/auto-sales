@@ -1,0 +1,35 @@
+{
+  "title": "Zap 3: Expandi Connection Accepted → HubSpot Contact",
+  "description": "When a prospect accepts a LinkedIn connection request, creates/updates them in HubSpot and logs the connection event.",
+  "trigger": {
+    "app": "Webhooks by Zapier",
+    "action": "Catch Hook",
+    "note": "Set in Expandi: Settings → Integrations → Webhooks → Connection Accepted"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "app": "HubSpot",
+      "action": "Create/Update Contact",
+      "fields": {
+        "email": "{{prospect_email}}",
+        "firstname": "{{prospect_first_name}}",
+        "lastname": "{{prospect_last_name}}",
+        "company": "{{company_name}}",
+        "jobtitle": "{{prospect_title}}",
+        "linkedin_url": "{{prospect_linkedin_url}}",
+        "outreach_status": "connected",
+        "outreach_source": "expandi_{{campaign_slug}}",
+        "linkedin_connection_date": "{{accepted_at}}",
+        "signal_type": "{{custom_field_signal_type}}"
+      }
+    },
+    {
+      "step": 2,
+      "app": "HubSpot",
+      "action": "Create Note",
+      "contact_id": "{{hubspot_contact_id}}",
+      "note_body": "LinkedIn connection accepted on {{accepted_at}}. Campaign: {{campaign_name}}. Signal: {{custom_field_signal_type}}."
+    }
+  ]
+}

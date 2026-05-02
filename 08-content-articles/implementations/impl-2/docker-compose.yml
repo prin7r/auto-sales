@@ -1,0 +1,79 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: russian_stack_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-russian_stack}
+      POSTGRES_USER: ${POSTGRES_USER:-russia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_in_production}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./schemas:/schemas:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-russia} -d ${POSTGRES_DB:-russian_stack}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: russian_stack_n8n
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=${POSTGRES_DB:-russian_stack}
+      - DB_POSTGRESDB_USER=${POSTGRES_USER:-russia}
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD:-changeme_in_production}
+      - DB_POSTGRESDB_SCHEMA=n8n
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD:-changeme_in_production}
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=${N8N_WEBHOOK_URL:-http://localhost:5678}
+      - GENERIC_TIMEZONE=Europe/Moscow
+      # Pass all env vars for use in n8n Execute Script nodes
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - YANDEX_CLOUD_API_KEY=${YANDEX_CLOUD_API_KEY}
+      - YANDEX_CLOUD_FOLDER_ID=${YANDEX_CLOUD_FOLDER_ID}
+      - VK_ACCESS_TOKEN=${VK_ACCESS_TOKEN}
+      - VK_GROUP_ID=${VK_GROUP_ID}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHANNEL_ID=${TELEGRAM_CHANNEL_ID}
+      - AIRTABLE_API_KEY=${AIRTABLE_API_KEY}
+      - AIRTABLE_BASE_ID=${AIRTABLE_BASE_ID}
+      - WORDPRESS_RU_URL=${WORDPRESS_RU_URL}
+      - WORDPRESS_RU_USERNAME=${WORDPRESS_RU_USERNAME}
+      - WORDPRESS_RU_APP_PASSWORD=${WORDPRESS_RU_APP_PASSWORD}
+      - WORDPRESS_EN_URL=${WORDPRESS_EN_URL}
+      - WORDPRESS_EN_USERNAME=${WORDPRESS_EN_USERNAME}
+      - WORDPRESS_EN_APP_PASSWORD=${WORDPRESS_EN_APP_PASSWORD}
+      - MEDIUM_INTEGRATION_TOKEN=${MEDIUM_INTEGRATION_TOKEN}
+      - MEDIUM_AUTHOR_ID=${MEDIUM_AUTHOR_ID}
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=${POSTGRES_DB:-russian_stack}
+      - POSTGRES_USER=${POSTGRES_USER:-russia}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-changeme_in_production}
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./scripts:/scripts:ro
+      - ./prompts:/prompts:ro
+      - ./n8n-workflows:/n8n-workflows:ro
+
+volumes:
+  postgres_data:
+  n8n_data:

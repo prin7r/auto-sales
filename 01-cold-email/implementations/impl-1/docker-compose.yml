@@ -1,0 +1,122 @@
+version: "3.8"
+
+# Cold Email Pipeline — Local development stack
+# Production: run only the n8n service on Hetzner CX21
+# Use Supabase.com free tier for database in production
+
+services:
+  # ─── n8n Workflow Engine ───────────────────────────────────────────────────
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: cold-email-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=${N8N_HOST:-0.0.0.0}
+      - N8N_PORT=${N8N_PORT:-5678}
+      - N8N_PROTOCOL=${N8N_PROTOCOL:-http}
+      - N8N_BASIC_AUTH_ACTIVE=${N8N_BASIC_AUTH_ACTIVE:-true}
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD}
+      - WEBHOOK_URL=${WEBHOOK_URL:-http://localhost:5678}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      # Timezone for correct scheduling (Moscow = Europe/Moscow)
+      - GENERIC_TIMEZONE=Europe/Moscow
+      - TZ=Europe/Moscow
+      # External API keys (passed directly to n8n Code nodes)
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - APIFY_API_TOKEN=${APIFY_API_TOKEN}
+      - PERPLEXITY_API_KEY=${PERPLEXITY_API_KEY}
+      - JINA_API_KEY=${JINA_API_KEY}
+      - ZEROBOUNCE_API_KEY=${ZEROBOUNCE_API_KEY}
+      - SUPABASE_URL=${SUPABASE_URL}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - HUBSPOT_ACCESS_TOKEN=${HUBSPOT_ACCESS_TOKEN}
+      # SMTP credentials
+      - YANDEX_SMTP_HOST=${YANDEX_SMTP_HOST}
+      - YANDEX_SMTP_PORT=${YANDEX_SMTP_PORT}
+      - YANDEX_MAILBOX_1_USER=${YANDEX_MAILBOX_1_USER}
+      - YANDEX_MAILBOX_1_PASS=${YANDEX_MAILBOX_1_PASS}
+      - YANDEX_MAILBOX_2_USER=${YANDEX_MAILBOX_2_USER}
+      - YANDEX_MAILBOX_2_PASS=${YANDEX_MAILBOX_2_PASS}
+      - YANDEX_MAILBOX_3_USER=${YANDEX_MAILBOX_3_USER}
+      - YANDEX_MAILBOX_3_PASS=${YANDEX_MAILBOX_3_PASS}
+      - GOOGLE_SMTP_HOST=${GOOGLE_SMTP_HOST}
+      - GOOGLE_SMTP_PORT=${GOOGLE_SMTP_PORT}
+      - GOOGLE_MAILBOX_1_USER=${GOOGLE_MAILBOX_1_USER}
+      - GOOGLE_MAILBOX_1_PASS=${GOOGLE_MAILBOX_1_PASS}
+      - GOOGLE_MAILBOX_2_USER=${GOOGLE_MAILBOX_2_USER}
+      - GOOGLE_MAILBOX_2_PASS=${GOOGLE_MAILBOX_2_PASS}
+      - GOOGLE_MAILBOX_3_USER=${GOOGLE_MAILBOX_3_USER}
+      - GOOGLE_MAILBOX_3_PASS=${GOOGLE_MAILBOX_3_PASS}
+      - YANDEX_IMAP_HOST=${YANDEX_IMAP_HOST}
+      - YANDEX_IMAP_PORT=${YANDEX_IMAP_PORT}
+      - GOOGLE_IMAP_HOST=${GOOGLE_IMAP_HOST}
+      - GOOGLE_IMAP_PORT=${GOOGLE_IMAP_PORT}
+      - COMPANY_NAME=${COMPANY_NAME}
+      - COMPANY_WEBSITE=${COMPANY_WEBSITE}
+      - COMPANY_PHONE=${COMPANY_PHONE}
+      - MAX_SENDS_PER_MAILBOX_PER_DAY=${MAX_SENDS_PER_MAILBOX_PER_DAY:-30}
+      - MIN_DELAY_BETWEEN_SENDS_MS=${MIN_DELAY_BETWEEN_SENDS_MS:-60000}
+      - MAX_DELAY_BETWEEN_SENDS_MS=${MAX_DELAY_BETWEEN_SENDS_MS:-180000}
+    volumes:
+      - n8n_data:/home/node/.n8n
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - cold-email-net
+
+  # ─── PostgreSQL (local dev only — use Supabase.com in production) ──────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: cold-email-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: cosdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/001-schema.sql:/docker-entrypoint-initdb.d/001-schema.sql
+      - ./sql/002-views.sql:/docker-entrypoint-initdb.d/002-views.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - cold-email-net
+
+  # ─── pgAdmin (optional local UI for database browsing) ────────────────────
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: cold-email-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@local.dev
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    networks:
+      - cold-email-net
+    profiles:
+      - tools
+
+volumes:
+  n8n_data:
+  postgres_data:
+
+networks:
+  cold-email-net:
+    driver: bridge

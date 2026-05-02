@@ -1,0 +1,29 @@
+# SMS Review Request Templates
+# Max 160 chars per SMS (Cyrillic = 70 chars per SMS segment, so keep under 70 for 1 segment)
+# SMSC.ru charges per segment
+
+# Template 1: Standard (under 70 chars — 1 SMS segment)
+{FIRST_NAME}, спасибо за сотрудничество! Ваш отзыв очень важен: {YANDEX_MAPS_URL}
+
+# Template 2: With context (may be 2 segments)
+{FIRST_NAME}, рады сотрудничеству с {COMPANY_NAME}! Если есть минута — оставьте отзыв на Яндекс Картах: {YANDEX_MAPS_URL}
+
+# Template 3: Short + Google Maps option
+{FIRST_NAME}, будем благодарны за отзыв: Яндекс {YANDEX_MAPS_URL} или Google {GOOGLE_MAPS_URL}
+
+# Variables available in n8n:
+# {FIRST_NAME} = lead.contact_name.split(' ')[0]
+# {COMPANY_NAME} = env.BUSINESS_NAME_RU
+# {YANDEX_MAPS_URL} = env.YANDEX_MAPS_REVIEW_URL
+# {GOOGLE_MAPS_URL} = env.GOOGLE_MAPS_REVIEW_URL
+
+# Best practices:
+# - Send 7 days after deal close (not immediately)
+# - 10:00-19:00 local time only
+# - Max 1 SMS per customer per 6 months
+# - Use first name, not full name
+
+# SMSC.ru character limit notes:
+# Latin SMS: 160 chars/segment
+# Cyrillic SMS: 70 chars/segment (uses UCS-2 encoding)
+# Recommended: keep under 70 Cyrillic chars for single-segment, cheapest send

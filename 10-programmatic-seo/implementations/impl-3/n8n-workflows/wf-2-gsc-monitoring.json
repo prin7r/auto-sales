@@ -1,0 +1,112 @@
+{
+  "name": "WF-2: GSC Indexing Rate Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "weeks", "weekday": 2 }]
+        }
+      },
+      "name": "Schedule: Weekly Tuesday",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "=https://searchconsole.googleapis.com/v1/sites/{{ $env.GSC_SITE_URL }}/searchAnalytics/query",
+        "authentication": "oAuth2",
+        "oAuth2": { "name": "GSC OAuth2" },
+        "sendBody": true,
+        "bodyContentType": "json",
+        "jsonBody": "{\n  \"startDate\": \"{{ $now.minus({days: 28}).toFormat('yyyy-MM-dd') }}\",\n  \"endDate\": \"{{ $now.minus({days: 1}).toFormat('yyyy-MM-dd') }}\",\n  \"dimensions\": [\"page\"],\n  \"rowLimit\": 1000,\n  \"dimensionFilterGroups\": [{\n    \"filters\": [{\n      \"dimension\": \"page\",\n      \"operator\": \"contains\",\n      \"expression\": \"/\"\n    }]\n  }]\n}"
+      },
+      "name": "GSC API: Get Indexed Pages",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT COUNT(*) as published_count FROM page_data WHERE is_published = TRUE",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Get Published Count",
+      "type": "n8n-nodes-base.postgres",
+      "position": [420, 480],
+      "credentials": { "postgres": { "name": "PostgreSQL Benchmarks" } }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calculate indexing rate\nconst gscData = $('GSC API: Get Indexed Pages').first().json;\nconst dbData = $('PostgreSQL: Get Published Count').first().json;\n\nconst indexedCount = gscData.rows ? gscData.rows.length : 0;\nconst publishedCount = parseInt(dbData.published_count || '0');\nconst indexRate = publishedCount > 0 ? (indexedCount / publishedCount * 100).toFixed(1) : 0;\n\nconst status = parseFloat(indexRate) >= 85 ? 'HEALTHY' \n  : parseFloat(indexRate) >= 70 ? 'NORMAL' \n  : 'ALERT';\n\nreturn [{\n  indexed_count: indexedCount,\n  published_count: publishedCount,\n  index_rate: parseFloat(indexRate),\n  status: status,\n  should_pause: parseFloat(indexRate) < 70,\n  should_accelerate: parseFloat(indexRate) >= 85\n}];"
+      },
+      "name": "Code: Calculate Index Rate",
+      "type": "n8n-nodes-base.code",
+      "position": [640, 380]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [{ "value1": "={{ $json.status }}", "operation": "equals", "value2": "ALERT" }]
+        }
+      },
+      "name": "IF: Is Alert?",
+      "type": "n8n-nodes-base.if",
+      "position": [860, 380]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "🚨 *pSEO GSC ALERT — Low Indexing Rate*\n\nIndexed: {{ $json.indexed_count }}/{{ $json.published_count }} pages\nIndex Rate: {{ $json.index_rate }}%\nStatus: ⚠️ BELOW 70% THRESHOLD\n\n*Actions needed:*\n• Check Search Console for manual actions\n• Review recent page quality\n• Pause new publishing until rate recovers\n• Check robots.txt and sitemap",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: ALERT Low Indexing",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1080, 260],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "✅ *pSEO GSC Weekly Report*\n\nIndexed: {{ $json.indexed_count }}/{{ $json.published_count }} pages\nIndex Rate: {{ $json.index_rate }}%\nStatus: {{ $json.status === 'HEALTHY' ? '🟢 HEALTHY (>85%)' : '🟡 NORMAL (70-85%)' }}\n\n{{ $json.should_accelerate ? '🚀 Rate is excellent — safe to increase batch size' : '' }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: Normal Report",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1080, 500],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO build_log (trigger_reason, pages_count, status) VALUES ('gsc_monitoring_check', {{ $('Code: Calculate Index Rate').first().json.indexed_count }}, 'logged')",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Log Monitoring Run",
+      "type": "n8n-nodes-base.postgres",
+      "position": [1300, 380],
+      "credentials": { "postgres": { "name": "PostgreSQL Benchmarks" } }
+    }
+  ],
+  "connections": {
+    "Schedule: Weekly Tuesday": {
+      "main": [
+        [
+          { "node": "GSC API: Get Indexed Pages", "type": "main", "index": 0 },
+          { "node": "PostgreSQL: Get Published Count", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "GSC API: Get Indexed Pages": { "main": [[{ "node": "Code: Calculate Index Rate", "type": "main", "index": 0 }]] },
+    "PostgreSQL: Get Published Count": { "main": [[{ "node": "Code: Calculate Index Rate", "type": "main", "index": 0 }]] },
+    "Code: Calculate Index Rate": { "main": [[{ "node": "IF: Is Alert?", "type": "main", "index": 0 }]] },
+    "IF: Is Alert?": {
+      "main": [
+        [{ "node": "Telegram: ALERT Low Indexing", "type": "main", "index": 0 }],
+        [{ "node": "Telegram: Normal Report", "type": "main", "index": 0 }]
+      ]
+    },
+    "Telegram: ALERT Low Indexing": { "main": [[{ "node": "PostgreSQL: Log Monitoring Run", "type": "main", "index": 0 }]] },
+    "Telegram: Normal Report": { "main": [[{ "node": "PostgreSQL: Log Monitoring Run", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

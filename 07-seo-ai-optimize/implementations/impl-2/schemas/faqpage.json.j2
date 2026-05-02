@@ -1,0 +1,15 @@
+{
+  "@type": "FAQPage",
+  "mainEntity": [
+    {% for pair in faq_pairs %}
+    {
+      "@type": "Question",
+      "name": "{{ pair.question | e }}",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "{{ pair.answer | e }}"
+      }
+    }{% if not loop.last %},{% endif %}
+    {% endfor %}
+  ]
+}

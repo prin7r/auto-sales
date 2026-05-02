@@ -1,0 +1,91 @@
+{
+  "name": "PPC Daily Health Check — 8am UTC",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {"interval": [{"field": "cronExpression", "expression": "0 8 * * *"}]}
+      },
+      "id": "cron-daily",
+      "name": "Daily 8am UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/scripts/campaign_monitor.py --output /tmp/daily_health.json && cat /tmp/daily_health.json"
+      },
+      "id": "run-health-check",
+      "name": "Run Daily Health Check",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [450, 300],
+      "notes": "Pulls Google Ads (Adalysis) + Yandex.Direct stats, checks CPA deviation + budget pacing"
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = JSON.parse($input.first().json.stdout || '{}');\nconst alerts = result.alerts || {};\nreturn [{ json: { ...result, has_critical: (alerts.critical || 0) > 0 } }];"
+      },
+      "id": "parse-health",
+      "name": "Parse Health Check Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.has_critical }}",
+              "rightValue": true,
+              "operator": {"type": "boolean", "operation": "true"}
+            }
+          ]
+        }
+      },
+      "id": "has-critical-alerts",
+      "name": "Has Critical Alerts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "webhookUrl": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "message": "🔴 *CRITICAL PPC Alert* — {{ $now.format('YYYY-MM-DD') }}\nCritical: {{ $json.alerts.critical }} | Warnings: {{ $json.alerts.warnings }}\nCheck Telegram for details or review PostgreSQL alerts table.",
+        "options": {}
+      },
+      "id": "slack-critical",
+      "name": "Slack Critical Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1050, 200]
+    },
+    {
+      "parameters": {
+        "webhookUrl": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "message": "✅ PPC Daily Health — {{ $now.format('YYYY-MM-DD') }} — {{ $json.alerts.warnings }} warnings, no critical issues",
+        "options": {}
+      },
+      "id": "slack-ok",
+      "name": "Slack OK Summary",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1050, 400]
+    }
+  ],
+  "connections": {
+    "Daily 8am UTC": {"main": [[{"node": "Run Daily Health Check", "type": "main", "index": 0}]]},
+    "Run Daily Health Check": {"main": [[{"node": "Parse Health Check Output", "type": "main", "index": 0}]]},
+    "Parse Health Check Output": {"main": [[{"node": "Has Critical Alerts?", "type": "main", "index": 0}]]},
+    "Has Critical Alerts?": {
+      "main": [
+        [{"node": "Slack Critical Alert", "type": "main", "index": 0}],
+        [{"node": "Slack OK Summary", "type": "main", "index": 0}]
+      ]
+    }
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["ppc", "monitoring", "scheduled"]
+}

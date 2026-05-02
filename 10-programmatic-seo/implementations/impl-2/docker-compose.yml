@@ -1,0 +1,99 @@
+version: "3.8"
+
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: pseo_n8n
+    restart: unless-stopped
+    ports:
+      - "${N8N_PORT:-5678}:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=${N8N_BASIC_AUTH_ACTIVE:-true}
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD}
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=${N8N_WEBHOOK_BASE_URL:-http://localhost:5678}
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=${POSTGRES_DB:-pseo_stack}
+      - DB_POSTGRESDB_USER=${POSTGRES_USER:-pseo_stack}
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
+      # Application env vars accessible in n8n Code nodes
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-6}
+      - DATAFORSEO_LOGIN=${DATAFORSEO_LOGIN}
+      - DATAFORSEO_PASSWORD=${DATAFORSEO_PASSWORD}
+      - WP_SITE_URL=${WP_SITE_URL}
+      - WP_USERNAME=${WP_USERNAME}
+      - WP_APP_PASSWORD=${WP_APP_PASSWORD}
+      - WP_PSEO_POST_TYPE=${WP_PSEO_POST_TYPE:-pseo_page}
+      - INDEXNOW_KEY=${INDEXNOW_KEY}
+      - INDEXNOW_KEY_LOCATION=${INDEXNOW_KEY_LOCATION}
+      - YANDEX_OAUTH_TOKEN=${YANDEX_OAUTH_TOKEN}
+      - YANDEX_USER_ID=${YANDEX_USER_ID}
+      - YANDEX_HOST_ID=${YANDEX_HOST_ID}
+      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - COMPANY_NAME=${COMPANY_NAME}
+      - COMPANY_DESCRIPTION=${COMPANY_DESCRIPTION}
+      - MIN_WORD_COUNT=${MIN_WORD_COUNT:-700}
+      - DAILY_PUBLISH_BATCH_SIZE=${DAILY_PUBLISH_BATCH_SIZE:-10}
+      - MAX_DAILY_BATCH_SIZE=${MAX_DAILY_BATCH_SIZE:-50}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./config:/app/config:ro
+      - ./scripts:/app/scripts:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - pseo_net
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: pseo_postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-pseo_stack}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB:-pseo_stack}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pseo_stack}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - pseo_net
+
+  # WordPress is deployed separately on VPS with full LAMP/LEMP stack
+  # Use scripts/setup.sh to configure it
+  # wp-cli helper container for setup
+  wpcli:
+    image: wordpress:cli
+    container_name: pseo_wpcli
+    depends_on:
+      - postgres
+    volumes:
+      - ./wordpress:/wordpress-config:ro
+    networks:
+      - pseo_net
+    profiles:
+      - setup
+    command: ["sh", "-c", "echo 'WP-CLI available for manual setup'"]
+
+volumes:
+  n8n_data:
+  postgres_data:
+
+networks:
+  pseo_net:
+    driver: bridge

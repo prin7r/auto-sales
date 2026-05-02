@@ -1,0 +1,90 @@
+{
+  "name": "Referral — WF-3 Payout Processed → Affiliate Notifications",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "refferq-payout",
+        "options": {}
+      },
+      "name": "Webhook — Payout Processed",
+      "type": "n8n-nodes-base.webhook",
+      "webhookId": "refferq-payout",
+      "position": [250, 300],
+      "id": "webhook-payout"
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $input.first().json;\nconst payout = event.data;\n\nconst isRussian = payout.affiliate?.country === 'RU' || payout.currency === 'RUB';\nconst success = payout.status === 'COMPLETED' || payout.status === 'succeeded';\n\nreturn [{ json: {\n  payout_id: payout.id,\n  affiliate_id: payout.affiliateId,\n  affiliate_email: payout.affiliate?.email,\n  affiliate_first_name: payout.affiliate?.firstName,\n  affiliate_telegram_id: payout.affiliate?.telegramUserId,\n  amount: payout.amount,\n  currency: payout.currency,\n  gateway: payout.gateway,\n  status: payout.status,\n  success: success,\n  is_russian: isRussian,\n  processed_at: payout.processedAt || new Date().toISOString()\n}}];"
+      },
+      "name": "Parse Payout Event",
+      "type": "n8n-nodes-base.code",
+      "position": [450, 300],
+      "id": "parse-payout"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.is_russian }}", "value2": true }]
+        }
+      },
+      "name": "Russian or Global Affiliate?",
+      "type": "n8n-nodes-base.if",
+      "position": [650, 300],
+      "id": "routing-check"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"chat_id\": \"{{ $json.affiliate_telegram_id || $env.TELEGRAM_PARTNER_CHANNEL_ID }}\",\n  \"text\": \"{{ $json.success ? '✅ Выплата отправлена!' : '❌ Выплата не прошла' }}\\n\\n💰 Сумма: {{ $json.currency === 'RUB' ? '₽' : '$' }}{{ $json.amount }}\\n🏦 Способ: {{ $json.gateway === 'yookassa' ? 'ЮKassa (карта)' : $json.gateway }}\\n📅 Дата: {{ new Date($json.processed_at).toLocaleDateString('ru-RU') }}\\n\\n{{ $json.success ? 'Средства поступят в течение 1-3 рабочих дней.' : 'Свяжитесь с поддержкой для уточнения.' }}\",\n  \"parse_mode\": \"HTML\"\n}"
+        }
+      },
+      "name": "Telegram — Notify RU Affiliate",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [850, 400],
+      "id": "telegram-notify-ru"
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.FROM_EMAIL_EN }}",
+        "toEmail": "={{ $('Parse Payout Event').first().json.affiliate_email }}",
+        "subject": "={{ $json.success ? 'Commission Payment Sent!' : 'Commission Payment Issue' }}",
+        "text": "=Hi {{ $('Parse Payout Event').first().json.affiliate_first_name }},\n\n{{ $json.success ? 'Great news — your commission payment has been processed!' : 'There was an issue with your commission payment.' }}\n\nAmount: {{ $json.currency }} {{ $json.amount }}\nGateway: {{ $json.gateway }}\nDate: {{ new Date($json.processed_at).toLocaleDateString('en-US') }}\n\n{{ $json.success ? 'Funds should arrive within 2-5 business days depending on your bank.' : 'Please contact support@company.com to resolve this.' }}\n\nBest regards,\nPartner Team"
+      },
+      "name": "Resend — Notify Global Affiliate",
+      "type": "n8n-nodes-base.emailSend",
+      "position": [850, 200],
+      "id": "resend-notify-en"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_PARTNER_CHANNEL_ID }}\",\n  \"text\": \"{{ $json.success ? '✅' : '⚠️' }} Выплата партнёру: {{ $json.amount }} {{ $json.currency }} ({{ $json.gateway }})\\nАффилиат: {{ $json.affiliate_email }}\",\n  \"parse_mode\": \"HTML\"\n}"
+        }
+      },
+      "name": "Telegram — Team Payout Log",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1050, 300],
+      "id": "telegram-team-log"
+    }
+  ],
+  "connections": {
+    "Webhook — Payout Processed": { "main": [[{ "node": "Parse Payout Event", "type": "main", "index": 0 }]] },
+    "Parse Payout Event": { "main": [[{ "node": "Russian or Global Affiliate?", "type": "main", "index": 0 }]] },
+    "Russian or Global Affiliate?": {
+      "main": [
+        [{ "node": "Telegram — Notify RU Affiliate", "type": "main", "index": 0 }],
+        [{ "node": "Resend — Notify Global Affiliate", "type": "main", "index": 0 }]
+      ]
+    },
+    "Telegram — Notify RU Affiliate": { "main": [[{ "node": "Telegram — Team Payout Log", "type": "main", "index": 0 }]] },
+    "Resend — Notify Global Affiliate": { "main": [[{ "node": "Telegram — Team Payout Log", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

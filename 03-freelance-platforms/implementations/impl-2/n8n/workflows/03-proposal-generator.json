@@ -1,0 +1,161 @@
+{
+  "name": "03 — Proposal Generator (on-demand)",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["callback_query"],
+        "additionalFields": {}
+      },
+      "id": "callback-trigger",
+      "name": "Telegram Callback Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300],
+      "notes": "Receives inline button clicks from workflows 01 and 02. Handles approve/edit/skip callbacks."
+    },
+    {
+      "parameters": {
+        "jsCode": "const callback = $input.first().json.callback_query;\nconst data = callback?.data || '';\nconst chatId = callback?.message?.chat?.id;\nconst messageId = callback?.message?.message_id;\nconst messageText = callback?.message?.text || '';\n\n// Parse callback data format: action_platform_externalId\n// e.g., 'approve_123456789', 'edit_ru_987654321', 'skip_123456789'\nconst parts = data.split('_');\nconst action = parts[0]; // approve | edit | skip\nconst isRu = parts[1] === 'ru';\nconst externalId = isRu ? parts.slice(2).join('_') : parts.slice(1).join('_');\n\nreturn [{ json: {\n  action,\n  isRu,\n  externalId,\n  chatId,\n  messageId,\n  originalMessage: messageText,\n  callbackId: callback?.id,\n  callbackData: data\n} }];"
+      },
+      "id": "parse-callback",
+      "name": "Parse Callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {},
+          "conditions": [
+            {
+              "id": "action-route",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "approve",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ]
+        }
+      },
+      "id": "route-action",
+      "name": "Action = Approve?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "=✅ Принято! Отклик помечен как одобренный.\n\n🔗 Откройте вакансию и отправьте черновик из сообщения выше.\n\nПосле отправки нажмите /sent_{{ $json.externalId }} для обновления в HubSpot.",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "confirm-approve",
+      "name": "Confirm Approval",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.hubapi.com/crm/v3/objects/deals/search",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.HUBSPOT_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"filterGroups\": [{\n    \"filters\": [{\n      \"propertyName\": \"description\",\n      \"operator\": \"CONTAINS_TOKEN\",\n      \"value\": \"{{ $node['Parse Callback'].json.externalId }}\"\n    }]\n  }],\n  \"properties\": [\"dealname\", \"dealstage\", \"description\"]\n}"
+      },
+      "id": "find-hubspot-deal",
+      "name": "Find HubSpot Deal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Update deal stage to Proposal Sent\nconst searchResult = $input.first().json;\nconst dealId = searchResult.results?.[0]?.id;\nif (!dealId) return [{ json: { success: false, error: 'Deal not found' } }];\nreturn [{ json: { dealId, externalId: $node['Parse Callback'].json.externalId } }];"
+      },
+      "id": "extract-deal-id",
+      "name": "Extract Deal ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, 200]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.hubapi.com/crm/v3/objects/deals/{{ $json.dealId }}",
+        "method": "PATCH",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.HUBSPOT_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"properties\": {\n    \"dealstage\": \"{{ $env.HUBSPOT_STAGE_PROPOSAL_SENT }}\"\n  }\n}"
+      },
+      "id": "update-deal-stage",
+      "name": "Update Deal Stage → Proposal Sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1500, 200]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node['Parse Callback'].json.chatId }}",
+        "text": "=✏️ Режим редактирования\\n\\nОтправьте следующее сообщение с отредактированным откликом, и я обновлю черновик в логах.",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "request-edit",
+      "name": "Request Edit",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [900, 400]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node['Parse Callback'].json.chatId }}",
+        "text": "=⏭️ Пропущено. Вакансия {{ $node['Parse Callback'].json.externalId }} отмечена как нерелевантная.",
+        "additionalFields": {}
+      },
+      "id": "confirm-skip",
+      "name": "Confirm Skip",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [900, 500]
+    }
+  ],
+  "connections": {
+    "Telegram Callback Trigger": {
+      "main": [[ { "node": "Parse Callback", "type": "main", "index": 0 } ]]
+    },
+    "Parse Callback": {
+      "main": [[ { "node": "Action = Approve?", "type": "main", "index": 0 } ]]
+    },
+    "Action = Approve?": {
+      "main": [
+        [ { "node": "Confirm Approval", "type": "main", "index": 0 } ],
+        [ { "node": "Request Edit", "type": "main", "index": 0 } ]
+      ]
+    },
+    "Confirm Approval": {
+      "main": [[ { "node": "Find HubSpot Deal", "type": "main", "index": 0 } ]]
+    },
+    "Find HubSpot Deal": {
+      "main": [[ { "node": "Extract Deal ID", "type": "main", "index": 0 } ]]
+    },
+    "Extract Deal ID": {
+      "main": [[ { "node": "Update Deal Stage → Proposal Sent", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "description": "Handles Telegram inline button callbacks (Approve/Edit/Skip) from workflows 01 and 02. On approve: moves HubSpot deal to Proposal Sent stage. On skip: logs dismissal. On edit: prompts for manual edit."
+  }
+}

@@ -1,0 +1,53 @@
+version: "3.8"
+
+services:
+  # n8n — Yandex automation hub + reporting
+  n8n:
+    image: n8nio/n8n:latest
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://${N8N_HOST:-localhost}:5678/
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD}
+      - N8N_LOG_LEVEL=info
+      # Yandex Business API
+      - YANDEX_BUSINESS_OAUTH_TOKEN=${YANDEX_BUSINESS_OAUTH_TOKEN}
+      - YANDEX_BUSINESS_COMPANY_ID=${YANDEX_BUSINESS_COMPANY_ID}
+      - YANDEX_BUSINESS_API_BASE=${YANDEX_BUSINESS_API_BASE}
+      - YANDEX_METRICA_TOKEN=${YANDEX_METRICA_TOKEN}
+      - YANDEX_METRICA_COUNTER_ID=${YANDEX_METRICA_COUNTER_ID}
+      # Claude API
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-6}
+      # amoCRM
+      - AMOCRM_SUBDOMAIN=${AMOCRM_SUBDOMAIN}
+      - AMOCRM_ACCESS_TOKEN=${AMOCRM_ACCESS_TOKEN}
+      # SMSC.ru SMS
+      - SMSC_LOGIN=${SMSC_LOGIN}
+      - SMSC_PASSWORD=${SMSC_PASSWORD}
+      - REVIEW_REQUEST_DELAY_DAYS=${REVIEW_REQUEST_DELAY_DAYS:-7}
+      - YANDEX_MAPS_REVIEW_URL=${YANDEX_MAPS_REVIEW_URL}
+      - GOOGLE_MAPS_REVIEW_URL=${GOOGLE_MAPS_REVIEW_URL}
+      # Telegram alerts
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_TEAM_CHAT_ID=${TELEGRAM_TEAM_CHAT_ID}
+      # Google Sheets
+      - GOOGLE_SHEETS_SPREADSHEET_ID=${GOOGLE_SHEETS_SPREADSHEET_ID}
+      # Content settings
+      - POST_FREQUENCY_PER_WEEK=${POST_FREQUENCY_PER_WEEK:-2}
+      - REVIEW_AUTO_POST_MIN_RATING=${REVIEW_AUTO_POST_MIN_RATING:-4}
+      - REVIEW_ALERT_MAX_RATING=${REVIEW_ALERT_MAX_RATING:-3}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n-workflows:/workflows:ro
+      - ./templates:/templates:ro
+
+volumes:
+  n8n_data:
+    driver: local

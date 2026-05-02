@@ -1,0 +1,49 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+sqlalchemy==2.0.35
+alembic==1.13.3
+psycopg2-binary==2.9.10
+pydantic==2.9.2
+pydantic-settings==2.5.2
+celery==5.4.0
+redis==5.1.1
+flower==2.0.1
+
+# OpenAI (Creative Director + gpt-image-1.5)
+openai==1.51.2
+
+# Meta Ads
+facebook-business==22.0.0
+
+# Google Ads
+google-ads==30.0.0
+google-auth==2.35.0
+google-auth-oauthlib==1.2.1
+
+# Google Drive / Sheets
+google-api-python-client==2.149.0
+gspread==6.1.2
+
+# VK Ads
+vk_api==11.10.0
+
+# LinkedIn Ads
+linkedin-api==2.3.0
+
+# Apify
+apify-client==1.8.1
+
+# Image processing (resize for platform specs)
+Pillow==10.4.0
+
+# HTTP
+httpx==0.27.2
+aiohttp==3.10.10
+
+# Telegram notifications
+python-telegram-bot==21.6
+
+# Utilities
+python-dotenv==1.0.1
+tenacity==9.0.0
+loguru==0.7.2

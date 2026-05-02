@@ -1,0 +1,94 @@
+version: "3.8"
+
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: ppc-yandex-n8n
+    restart: unless-stopped
+    ports:
+      - "5680:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD:-change_me}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      - WEBHOOK_URL=${N8N_WEBHOOK_BASE_URL}
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=n8n_ppc
+      - DB_POSTGRESDB_USER=${POSTGRES_USER:-ppc_user}
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
+      - GENERIC_TIMEZONE=Europe/Moscow
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ppc-net
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: ppc-yandex-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=ppc_yandex
+      - POSTGRES_USER=${POSTGRES_USER:-ppc_user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-change_me_strong_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./schema/init.sql:/docker-entrypoint-initdb.d/01-init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ppc_user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ppc-net
+
+  scripts:
+    build:
+      context: ./scripts
+      dockerfile: Dockerfile
+    container_name: ppc-yandex-scripts
+    restart: unless-stopped
+    environment:
+      - YANDEX_DIRECT_TOKEN=${YANDEX_DIRECT_TOKEN}
+      - YANDEX_DIRECT_CLIENT_LOGIN=${YANDEX_DIRECT_CLIENT_LOGIN}
+      - YANDEX_DIRECT_API_MODE=${YANDEX_DIRECT_API_MODE:-api}
+      - YANDEX_METRICA_TOKEN=${YANDEX_METRICA_TOKEN}
+      - YANDEX_METRICA_COUNTER_ID=${YANDEX_METRICA_COUNTER_ID}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-6}
+      - AMOCRM_SUBDOMAIN=${AMOCRM_SUBDOMAIN}
+      - AMOCRM_ACCESS_TOKEN=${AMOCRM_ACCESS_TOKEN}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_PPC_CHAT_ID=${TELEGRAM_PPC_CHAT_ID}
+      - POSTGRES_HOST=postgres
+      - POSTGRES_DB=${POSTGRES_DB:-ppc_yandex}
+      - POSTGRES_USER=${POSTGRES_USER:-ppc_user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - YANDEX_DIRECT_TARGET_CPA=${YANDEX_DIRECT_TARGET_CPA:-5000}
+      - YANDEX_DIRECT_CPA_ALERT_THRESHOLD=${YANDEX_DIRECT_CPA_ALERT_THRESHOLD:-1.3}
+      - YANDEX_BUDGET_PACING_ALERT_PERCENT=${YANDEX_BUDGET_PACING_ALERT_PERCENT:-85}
+      - NEGATIVE_KW_CONFIDENCE_THRESHOLD=${NEGATIVE_KW_CONFIDENCE_THRESHOLD:-0.85}
+      - COMPANY_NAME=${COMPANY_NAME:-Company}
+      - PRODUCT_DESCRIPTION=${PRODUCT_DESCRIPTION}
+      - TARGET_AUDIENCE=${TARGET_AUDIENCE}
+      - AVERAGE_DEAL_VALUE=${AVERAGE_DEAL_VALUE:-500000}
+    volumes:
+      - ./credentials:/app/credentials
+      - ./prompts:/app/prompts
+    depends_on:
+      - postgres
+    networks:
+      - ppc-net
+
+volumes:
+  n8n_data:
+  postgres_data:
+
+networks:
+  ppc-net:
+    driver: bridge

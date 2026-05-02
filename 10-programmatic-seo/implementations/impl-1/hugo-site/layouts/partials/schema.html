@@ -1,0 +1,75 @@
+{{/* Schema.org JSON-LD for pSEO pages — Article + BreadcrumbList + FAQPage */}}
+{{ if .Params.industry }}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "@id": "{{ .Permalink }}#article",
+      "headline": "{{ .Title }}",
+      "description": "{{ .Description }}",
+      "datePublished": "{{ .Date.Format "2006-01-02" }}",
+      "dateModified": "{{ .Lastmod.Format "2006-01-02" }}",
+      "author": {
+        "@type": "Organization",
+        "name": "{{ .Site.Title }}",
+        "url": "{{ .Site.BaseURL }}"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "{{ .Site.Title }}",
+        "url": "{{ .Site.BaseURL }}"
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "{{ .Permalink }}"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Главная",
+          "item": "{{ .Site.BaseURL }}"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Аналитика по отраслям",
+          "item": "{{ .Site.BaseURL }}industry/"
+        },
+        {{ with .Params.industry_name_ru }}
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "{{ . }}",
+          "item": "{{ $.Permalink }}"
+        }
+        {{ end }}
+      ]
+    }
+    {{ if .Params.faq_items }}
+    ,{
+      "@type": "FAQPage",
+      "mainEntity": [
+        {{ range $i, $item := .Params.faq_items }}
+        {{ if $i }},{{ end }}
+        {
+          "@type": "Question",
+          "name": "{{ $item.question }}",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "{{ $item.answer }}"
+          }
+        }
+        {{ end }}
+      ]
+    }
+    {{ end }}
+  ]
+}
+</script>
+{{ end }}

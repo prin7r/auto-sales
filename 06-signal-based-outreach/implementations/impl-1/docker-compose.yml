@@ -1,0 +1,127 @@
+version: "3.9"
+
+services:
+  # ── PostgreSQL ────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: hiring_tracker_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hiring_tracker}
+      POSTGRES_USER: ${POSTGRES_USER:-hiring_tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_production}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hiring_tracker}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── n8n ──────────────────────────────────────────────────────
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: hiring_tracker_n8n
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Database for n8n itself (separate DB inside same postgres)
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: ${POSTGRES_USER:-hiring_tracker}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_production}
+      # Auth
+      N8N_BASIC_AUTH_ACTIVE: "true"
+      N8N_BASIC_AUTH_USER: ${N8N_BASIC_AUTH_USER:-admin}
+      N8N_BASIC_AUTH_PASSWORD: ${N8N_BASIC_AUTH_PASSWORD:-change_me_in_production}
+      # URLs
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: ${N8N_PORT:-5678}
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678}
+      # Timezone
+      GENERIC_TIMEZONE: Europe/Moscow
+      # Pass through all API keys as n8n env vars (available in Code nodes)
+      HH_USER_AGENT: ${HH_USER_AGENT}
+      APIFY_API_TOKEN: ${APIFY_API_TOKEN}
+      APIFY_LINKEDIN_ACTOR_ID: ${APIFY_LINKEDIN_ACTOR_ID}
+      APOLLO_API_KEY: ${APOLLO_API_KEY}
+      HUNTER_API_KEY: ${HUNTER_API_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      INSTANTLY_API_KEY: ${INSTANTLY_API_KEY}
+      INSTANTLY_CAMPAIGN_ID: ${INSTANTLY_CAMPAIGN_ID}
+      INSTANTLY_SENDER_EMAIL: ${INSTANTLY_SENDER_EMAIL}
+      HUBSPOT_ACCESS_TOKEN: ${HUBSPOT_ACCESS_TOKEN}
+      HUBSPOT_PIPELINE_ID: ${HUBSPOT_PIPELINE_ID:-default}
+      HUBSPOT_DEAL_STAGE_ID: ${HUBSPOT_DEAL_STAGE_ID}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-hiring_tracker}
+      POSTGRES_USER: ${POSTGRES_USER:-hiring_tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_production}
+      ICP_MIN_COMPANY_SIZE: ${ICP_MIN_COMPANY_SIZE:-50}
+      ICP_MAX_COMPANY_SIZE: ${ICP_MAX_COMPANY_SIZE:-500}
+      ICP_MAX_JOB_AGE_DAYS: ${ICP_MAX_JOB_AGE_DAYS:-7}
+      TIER1_SCORE_THRESHOLD: ${TIER1_SCORE_THRESHOLD:-8}
+      MAX_ENRICHMENT_PER_RUN: ${MAX_ENRICHMENT_PER_RUN:-50}
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  # ── Python script runner (for cron/manual runs) ─────────────
+  # Optional: use this to run scripts directly without n8n
+  scripts:
+    build:
+      context: ./scripts
+      dockerfile: Dockerfile
+    container_name: hiring_tracker_scripts
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-hiring_tracker}
+      POSTGRES_USER: ${POSTGRES_USER:-hiring_tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_production}
+      HH_USER_AGENT: ${HH_USER_AGENT}
+      APIFY_API_TOKEN: ${APIFY_API_TOKEN}
+      APOLLO_API_KEY: ${APOLLO_API_KEY}
+      HUNTER_API_KEY: ${HUNTER_API_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      INSTANTLY_API_KEY: ${INSTANTLY_API_KEY}
+      INSTANTLY_CAMPAIGN_ID: ${INSTANTLY_CAMPAIGN_ID}
+      HUBSPOT_ACCESS_TOKEN: ${HUBSPOT_ACCESS_TOKEN}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
+      ICP_MIN_COMPANY_SIZE: ${ICP_MIN_COMPANY_SIZE:-50}
+      ICP_MAX_COMPANY_SIZE: ${ICP_MAX_COMPANY_SIZE:-500}
+      ICP_MAX_JOB_AGE_DAYS: ${ICP_MAX_JOB_AGE_DAYS:-7}
+      TIER1_SCORE_THRESHOLD: ${TIER1_SCORE_THRESHOLD:-8}
+      MAX_ENRICHMENT_PER_RUN: ${MAX_ENRICHMENT_PER_RUN:-50}
+    volumes:
+      - ./scripts:/app
+    command: ["python", "hh_scraper.py", "--test"]
+    profiles:
+      - scripts
+
+volumes:
+  postgres_data:
+  n8n_data:
+
+networks:
+  default:
+    name: hiring_tracker_net

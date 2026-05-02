@@ -1,0 +1,215 @@
+{
+  "_comment": "FirstPromoter Campaign Configuration. Use as reference to set up via FirstPromoter dashboard UI, or import via FirstPromoter API if supported.",
+  "_instructions": "Log in to FirstPromoter → Campaigns → Create Campaign. Fill fields as defined below.",
+
+  "campaign": {
+    "name": "Partner Program",
+    "description": "B2B referral program. Earn 20% recurring commission for 12 months on every customer you refer.",
+
+    "commission": {
+      "type": "percent",
+      "amount": 20,
+      "period_months": 12,
+      "currency": "USD",
+      "calculation_base": "mrr",
+      "_note": "20% of monthly recurring revenue for the first 12 months of each referred customer"
+    },
+
+    "tiers": [
+      {
+        "name": "Standard",
+        "min_referrals": 0,
+        "commission_percent": 20,
+        "cookie_days": 90,
+        "description": "Default tier for all new affiliates"
+      },
+      {
+        "name": "Silver",
+        "min_referrals": 6,
+        "commission_percent": 25,
+        "cookie_days": 120,
+        "description": "Auto-upgraded after 6 successful referrals in a month"
+      },
+      {
+        "name": "Gold",
+        "min_referrals": 16,
+        "commission_percent": 30,
+        "cookie_days": 180,
+        "description": "Top affiliate tier — manual upgrade by program manager"
+      }
+    ],
+
+    "cookie": {
+      "duration_days": 90,
+      "cross_subdomain": true,
+      "cookie_name": "_fprom",
+      "_note": "FirstPromoter default cookie name; do not change if using native SDK"
+    },
+
+    "attribution": {
+      "methods_priority_order": [
+        "coupon_code",
+        "direct_link",
+        "email_match",
+        "cookie",
+        "fingerprint"
+      ],
+      "fingerprint_enabled": true,
+      "email_match_enabled": true,
+      "_note": "18-point attribution: fingerprint uses IP + browser fingerprint hash"
+    },
+
+    "affiliate_portal": {
+      "custom_domain": "partners.yourcompany.com",
+      "branding": {
+        "logo_url": "https://yourcompany.com/logo.png",
+        "primary_color": "#0F62FE",
+        "secondary_color": "#161616"
+      },
+      "languages": ["en", "ru"],
+      "show_leaderboard": true,
+      "show_payment_history": true,
+      "allow_self_signup": true,
+      "require_approval": false,
+      "_note": "Set require_approval=true if you want to manually approve each affiliate"
+    },
+
+    "payout": {
+      "methods": ["paypal"],
+      "minimum_amount_usd": 50,
+      "payment_frequency": "monthly",
+      "payment_day": 15,
+      "_note": "PayPal for global affiliates. Russian (RUB) affiliates handled by Make.com → YooKassa (Scenario 3)"
+    },
+
+    "tracking": {
+      "website_url": "https://yourproduct.com",
+      "conversion_event": "signup",
+      "paid_conversion_event": "subscription_activated",
+      "stripe_events": [
+        "customer.subscription.created",
+        "customer.subscription.updated",
+        "invoice.paid",
+        "customer.subscription.deleted"
+      ],
+      "_note": "Connect Stripe in FirstPromoter → Integrations for automatic billing sync"
+    },
+
+    "fraud_protection": {
+      "self_referral_detection": true,
+      "ip_duplicate_window_hours": 24,
+      "require_email_verification": true,
+      "block_disposable_emails": true,
+      "_note": "FirstPromoter handles self-referral detection automatically when Stripe is connected"
+    },
+
+    "webhooks": {
+      "events": [
+        "affiliate.created",
+        "affiliate.updated",
+        "conversion.created",
+        "conversion.updated",
+        "payout.created",
+        "payout.approved",
+        "payout.paid",
+        "payout.rejected"
+      ],
+      "signing_algorithm": "HMAC-SHA256",
+      "header_name": "X-Firstpromoter-Signature",
+      "_note": "Set webhook URLs in FirstPromoter → Webhooks after getting Make.com scenario URLs"
+    },
+
+    "affiliate_signup_fields": [
+      {
+        "name": "first_name",
+        "label": "First Name",
+        "type": "text",
+        "required": true
+      },
+      {
+        "name": "last_name",
+        "label": "Last Name",
+        "type": "text",
+        "required": true
+      },
+      {
+        "name": "email",
+        "label": "Email",
+        "type": "email",
+        "required": true
+      },
+      {
+        "name": "company_name",
+        "label": "Company",
+        "type": "text",
+        "required": false
+      },
+      {
+        "name": "country",
+        "label": "Country",
+        "type": "select",
+        "required": true,
+        "_note": "Required for Make.com CRM routing logic (RU vs global)"
+      },
+      {
+        "name": "phone",
+        "label": "Phone (WhatsApp/Telegram)",
+        "type": "text",
+        "required": false
+      },
+      {
+        "name": "telegram_username",
+        "label": "Telegram @username",
+        "type": "text",
+        "required": false,
+        "_note": "Used for RU affiliate Telegram DM notifications"
+      },
+      {
+        "name": "payout_currency",
+        "label": "Preferred Payout Currency",
+        "type": "select",
+        "options": ["USD", "EUR", "RUB"],
+        "required": true,
+        "_note": "RUB selection triggers YooKassa payout flow via Make.com"
+      },
+      {
+        "name": "how_do_you_plan_to_promote",
+        "label": "How do you plan to promote us?",
+        "type": "textarea",
+        "required": false
+      }
+    ],
+
+    "email_templates": {
+      "affiliate_welcome": {
+        "subject_en": "Welcome to the Partner Program!",
+        "subject_ru": "Добро пожаловать в партнёрскую программу!",
+        "_note": "Configured in FirstPromoter → Settings → Emails. For RU affiliates, Telegram is primary (Scenario 1 handles DM)."
+      },
+      "commission_earned": {
+        "subject_en": "You earned a commission!",
+        "subject_ru": "Вы заработали комиссию!"
+      },
+      "payout_sent": {
+        "subject_en": "Your payout has been sent",
+        "subject_ru": "Выплата отправлена (See Make.com Scenario 3 for YooKassa payouts)"
+      }
+    }
+  },
+
+  "api_reference": {
+    "base_url": "https://firstpromoter.com/api/v1",
+    "authentication": "Header: x-api-key: {FIRSTPROMOTER_API_KEY}",
+    "key_endpoints": {
+      "list_affiliates": "GET /affiliates/list",
+      "show_affiliate": "GET /affiliates/show?id={id}",
+      "list_conversions": "GET /conversions/list",
+      "show_conversion": "GET /conversions/show?id={id}",
+      "list_payouts": "GET /payouts/list?state=approved",
+      "show_payout": "GET /payouts/show?id={id}",
+      "approve_payout": "POST /payouts/approve {id}",
+      "create_affiliate": "POST /affiliates/create",
+      "track_conversion": "POST /track/conversion"
+    }
+  }
+}

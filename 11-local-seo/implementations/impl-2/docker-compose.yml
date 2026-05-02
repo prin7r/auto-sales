@@ -1,0 +1,82 @@
+version: "3.8"
+
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: local_seo_n8n
+    restart: unless-stopped
+    ports:
+      - "${N8N_PORT:-5678}:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=${N8N_BASIC_AUTH_ACTIVE:-true}
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD}
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=${N8N_WEBHOOK_BASE_URL:-http://localhost:5678}
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=${POSTGRES_DB:-local_seo}
+      - DB_POSTGRESDB_USER=${POSTGRES_USER:-local_seo}
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
+      # App env vars for n8n Code nodes
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-6}
+      - SE_RANKING_API_KEY=${SE_RANKING_API_KEY}
+      - SE_RANKING_PROJECT_ID=${SE_RANKING_PROJECT_ID}
+      - GBP_CLIENT_ID=${GBP_CLIENT_ID}
+      - GBP_CLIENT_SECRET=${GBP_CLIENT_SECRET}
+      - GBP_REFRESH_TOKEN=${GBP_REFRESH_TOKEN}
+      - GBP_LOCATION_ID=${GBP_LOCATION_ID}
+      - YANDEX_OAUTH_TOKEN=${YANDEX_OAUTH_TOKEN}
+      - YANDEX_COMPANY_ID=${YANDEX_COMPANY_ID}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - BUSINESS_NAME=${BUSINESS_NAME}
+      - BUSINESS_DESCRIPTION=${BUSINESS_DESCRIPTION}
+      - BUSINESS_SERVICES=${BUSINESS_SERVICES}
+      - BUSINESS_ICP=${BUSINESS_ICP}
+      - BUSINESS_NAME_RU=${BUSINESS_NAME_RU}
+      - BUSINESS_DESCRIPTION_RU=${BUSINESS_DESCRIPTION_RU}
+      - AUTO_RESPOND_MIN_STARS=${AUTO_RESPOND_MIN_STARS:-4}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./config:/app/config:ro
+      - ./scripts:/app/scripts:ro
+      - ./templates:/app/templates:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - local_seo_net
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: local_seo_postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-local_seo}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB:-local_seo}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-local_seo}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - local_seo_net
+
+volumes:
+  n8n_data:
+  postgres_data:
+
+networks:
+  local_seo_net:
+    driver: bridge

@@ -1,0 +1,70 @@
+# URL Pattern → Schema Type Mapping
+# Used by schema_injector.py to classify pages
+
+patterns:
+  faq_page:
+    url_contains:
+      - /faq
+      - /questions
+      - /вопрос
+      - /ответ
+    title_contains:
+      - "FAQ"
+      - "questions"
+      - "вопросы"
+    min_question_marks_in_content: 4
+
+  service_page:
+    url_contains:
+      - /service
+      - /services
+      - /product
+      - /products
+      - /pricing
+      - /solution
+      - /услуг
+      - /продукт
+      - /тариф
+
+  company_page:
+    url_contains:
+      - /about
+      - /company
+      - /team
+      - /contact
+      - /careers
+      - /о-нас
+      - /контакт
+      - /команда
+
+  howto_page:
+    url_contains:
+      - /guide
+      - /tutorial
+      - /how-to
+      - /руководство
+    title_starts_with:
+      - "How to"
+      - "Guide to"
+      - "Как "
+      - "Руководство"
+
+# Default: blog_post → Article + FAQPage (if Q&A detected)
+default_type: blog_post
+
+# Schema types to generate per page type
+schema_assignment:
+  blog_post:
+    - Article
+    - FAQPage      # if FAQ pairs detected
+  faq_page:
+    - FAQPage
+    - Article
+  service_page:
+    - Article
+    - FAQPage
+  company_page:
+    - Organization
+  howto_page:
+    - HowTo
+    - Article

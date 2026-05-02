@@ -1,0 +1,96 @@
+{
+  "name": "Monthly RSA Copy Generation — 1st of Month",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {"interval": [{"field": "cronExpression", "expression": "0 10 1 * *"}]}
+      },
+      "id": "cron-monthly",
+      "name": "1st of Month 10am UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/scripts/copy_generator.py --platform google_ads --language en --output /tmp/google_copy.json && cat /tmp/google_copy.json"
+      },
+      "id": "generate-google-copy",
+      "name": "Generate Google Ads RSA Copy (EN)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [450, 200],
+      "notes": "15 headlines × 4 descriptions × 3 personas for Google Ads"
+    },
+    {
+      "parameters": {
+        "command": "python3 /home/node/scripts/copy_generator.py --platform yandex_direct --language ru --output /tmp/yandex_copy.json && cat /tmp/yandex_copy.json"
+      },
+      "id": "generate-yandex-copy",
+      "name": "Generate Yandex.Direct Copy (RU)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [450, 400],
+      "notes": "Russian RSA copy for Yandex.Direct"
+    },
+    {
+      "parameters": {
+        "jsCode": "const google = JSON.parse($('Generate Google Ads RSA Copy (EN)').first().json.stdout || '{}');\nconst yandex = JSON.parse($('Generate Yandex.Direct Copy (RU)').first().json.stdout || '{}');\n\nconst gPersonas = (google.personas || []).length;\nconst yPersonas = (yandex.personas || []).length;\nconst gViolations = (google._violations || []).length;\nconst yViolations = (yandex._violations || []).length;\n\nreturn [{ json: {\n  google,\n  yandex,\n  summary: {\n    google_personas: gPersonas,\n    yandex_personas: yPersonas,\n    total_violations: gViolations + yViolations,\n    ready_for_review: gViolations + yViolations === 0\n  }\n} }];"
+      },
+      "id": "merge-copy",
+      "name": "Merge Copy Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "webhookUrl": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "message": "📣 Monthly RSA Copy Generated — {{ $now.format('YYYY-MM') }}\n\n*Google Ads (EN):* {{ $json.summary.google_personas }} persona variants\n*Yandex.Direct (RU):* {{ $json.summary.yandex_personas }} persona variants\n*Character violations:* {{ $json.summary.total_violations }}\n\nReview in PostgreSQL rsa_copy table (status = 'pending_approval').\nApprove: UPDATE rsa_copy SET status = 'approved' WHERE id = '...';\nAfter approval, upload paused ads to each platform.",
+        "options": {}
+      },
+      "id": "slack-copy-ready",
+      "name": "Slack: Copy Ready for Review",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.telegram.org/bot={{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {"name": "chat_id", "value": "={{ $env.TELEGRAM_APPROVAL_CHAT_ID }}"},
+            {"name": "text", "value": "📣 Месячный RSA-текст готов к проверке — {{ $now.format('YYYY-MM') }}\nGoogle Ads (EN): {{ $json.summary.google_personas }} варианта\nYandex.Direct (RU): {{ $json.summary.yandex_personas }} варианта\nПроверьте таблицу rsa_copy (status = pending_approval)"},
+            {"name": "parse_mode", "value": "Markdown"}
+          ]
+        }
+      },
+      "id": "telegram-copy-ready",
+      "name": "Telegram: Copy Ready (RU team)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 450]
+    }
+  ],
+  "connections": {
+    "1st of Month 10am UTC": {
+      "main": [[
+        {"node": "Generate Google Ads RSA Copy (EN)", "type": "main", "index": 0},
+        {"node": "Generate Yandex.Direct Copy (RU)", "type": "main", "index": 0}
+      ]]
+    },
+    "Generate Google Ads RSA Copy (EN)": {"main": [[{"node": "Merge Copy Results", "type": "main", "index": 0}]]},
+    "Generate Yandex.Direct Copy (RU)": {"main": [[{"node": "Merge Copy Results", "type": "main", "index": 0}]]},
+    "Merge Copy Results": {
+      "main": [[
+        {"node": "Slack: Copy Ready for Review", "type": "main", "index": 0},
+        {"node": "Telegram: Copy Ready (RU team)", "type": "main", "index": 0}
+      ]]
+    }
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["ppc", "copy", "scheduled"]
+}

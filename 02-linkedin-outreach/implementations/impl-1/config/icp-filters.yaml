@@ -1,0 +1,233 @@
+# =============================================================================
+# ICP (Ideal Customer Profile) Filter Configuration
+# =============================================================================
+# Used by Flow 1 (Lead Sourcing) to determine which post reactors
+# qualify as prospects for B2B marketing analytics outreach.
+# =============================================================================
+
+icp:
+  description: "B2B marketing analytics company — targeting marketing decision-makers"
+  target_markets:
+    primary: "Russia, CIS (Belarus, Kazakhstan, Ukraine)"
+    secondary: "Global (US, UK, Western Europe, Israel)"
+
+  # -------------------------------------------------------------------------
+  # JOB TITLE FILTERING
+  # These keywords are checked against the prospect's LinkedIn headline
+  # Case-insensitive, partial match
+  # -------------------------------------------------------------------------
+  title_include:
+    # C-suite marketing
+    - "CMO"
+    - "Chief Marketing Officer"
+    - "Chief Growth Officer"
+    - "CGO"
+
+    # VP level
+    - "VP Marketing"
+    - "VP of Marketing"
+    - "VP Growth"
+    - "VP of Growth"
+    - "Vice President Marketing"
+    - "Vice President of Marketing"
+
+    # Director level
+    - "Marketing Director"
+    - "Director of Marketing"
+    - "Director Marketing"
+    - "Head of Marketing"
+    - "Head of Growth"
+    - "Head of Demand Generation"
+
+    # Analytics specific
+    - "Head of Analytics"
+    - "Marketing Analytics"
+    - "Marketing Data"
+    - "Growth Analytics"
+    - "Performance Marketing"
+
+    # Manager level (include but lower priority)
+    - "Marketing Manager"
+    - "Growth Manager"
+    - "Demand Generation Manager"
+    - "Performance Marketing Manager"
+
+    # Russian equivalents
+    - "директор по маркетингу"
+    - "руководитель маркетинга"
+    - "начальник маркетинга"
+    - "CMO"
+    - "директор по росту"
+    - "директор по развитию"
+    - "маркетинг директор"
+
+  # Keywords that immediately disqualify a lead
+  title_exclude:
+    - "student"
+    - "intern"
+    - "стажер"
+    - "студент"
+    - "freelance"
+    - "фриланс"
+    - "looking for"
+    - "open to work"
+    - "в поиске"
+    - "ищу работу"
+    - "assistant"
+    - "ассистент"
+    - "coordinator"
+    - "coordinator"
+    - "junior"
+    - "джуниор"
+    - "начинающий"
+    - "retired"
+
+  # -------------------------------------------------------------------------
+  # COMPANY SIZE FILTERING
+  # Estimated from headline keywords (Unipile basic plan doesn't always
+  # return company headcount — use keyword signals from headline)
+  # -------------------------------------------------------------------------
+  company_size:
+    min_employee_signals:
+      - "enterprise"
+      - "global"
+      - "international"
+      - "scale"
+      - "Series"  # Series A/B/C funding indicates meaningful size
+
+    exclude_signals:
+      - "solopreneur"
+      - "sole trader"
+      - "одиночка"
+      - "ИП"  # Russian: Individual Entrepreneur (sole proprietor)
+      - "самозанятый"  # Russian: self-employed
+
+  # -------------------------------------------------------------------------
+  # INDUSTRY TARGETING
+  # -------------------------------------------------------------------------
+  target_industries:
+    primary:
+      - "SaaS"
+      - "Software"
+      - "Technology"
+      - "E-commerce"
+      - "Ecommerce"
+      - "FinTech"
+      - "Retail Tech"
+      - "B2B"
+      - "MarTech"
+
+    secondary:
+      - "Consulting"
+      - "Agency"
+      - "Healthcare"
+      - "EdTech"
+      - "PropTech"
+
+    exclude:
+      - "MLM"
+      - "network marketing"
+      - "сетевой маркетинг"
+
+  # -------------------------------------------------------------------------
+  # GEOGRAPHIC TARGETING
+  # These map to LinkedIn location strings for Russian market detection
+  # -------------------------------------------------------------------------
+  russian_market_locations:
+    - "Russia"
+    - "Moscow"
+    - "Saint Petersburg"
+    - "Novosibirsk"
+    - "Yekaterinburg"
+    - "Kazan"
+    - "Россия"
+    - "Москва"
+    - "Санкт-Петербург"
+    - "Беларусь"
+    - "Belarus"
+    - "Minsk"
+    - "Kazakhstan"
+    - "Almaty"
+    - "Nur-Sultan"
+
+  global_market_locations:
+    - "United States"
+    - "United Kingdom"
+    - "Germany"
+    - "Netherlands"
+    - "Sweden"
+    - "Denmark"
+    - "Finland"
+    - "Norway"
+    - "Israel"
+    - "Australia"
+    - "Canada"
+
+  # -------------------------------------------------------------------------
+  # SCORING WEIGHTS
+  # Used by the advanced scoring script (scripts/score-lead.ts)
+  # Leads are scored 0-100; ≥60 = include, <60 = skip
+  # -------------------------------------------------------------------------
+  scoring:
+    title_exact_cmo_vp: 40       # CMO, VP Marketing, etc.
+    title_director_head: 30      # Director, Head of
+    title_manager: 15            # Manager level
+    target_industry: 20          # Known target industry in headline
+    company_size_signal: 10      # Enterprise/Series/Scale signals
+    location_primary_market: 10  # RU/CIS market
+    location_global_market: 5    # Global market
+
+    minimum_score: 60            # Leads below this are skipped
+
+  # -------------------------------------------------------------------------
+  # DAILY LIMITS PER ICP TIER
+  # -------------------------------------------------------------------------
+  daily_send_limits:
+    tier_1_cmo_vp: 5            # Premium contacts — max care
+    tier_2_director: 4          # High priority
+    tier_3_manager: 1           # Lower priority — fill remainder
+
+# =============================================================================
+# SIGNAL CONFIGURATION
+# Defines which LinkedIn signals to monitor
+# =============================================================================
+
+signals:
+  post_reactions:
+    description: "People who reacted to a target LinkedIn post"
+    implementation: "Unipile GET /linkedin/posts/{post_id}/reactions"
+    qualification: "Must pass ICP title filter"
+    typical_quality: "High — shows active engagement"
+
+  job_changes:
+    description: "New CMOs/VPs Marketing in target companies"
+    implementation: "Trigify webhook → Airtable (add-on, not in base impl)"
+    typical_quality: "Very high — timing signal (first 90 days)"
+    note: "Add-on feature — requires Trigify subscription"
+
+  post_comments:
+    description: "People who commented on analytics/marketing posts"
+    implementation: "Manual review + manual import to Airtable"
+    typical_quality: "Highest — active discussion = topic interest"
+    note: "Currently manual — Phase 2 automation possible"
+
+# =============================================================================
+# OUTREACH SAFETY BOUNDARIES
+# These are separate from n8n settings — treat as policy documentation
+# =============================================================================
+
+safety:
+  max_invitations_day_warmed: 20
+  max_invitations_day_new_account: 10
+  max_invitations_week: 100
+  max_dms_day: 40
+  max_profile_views_day: 60
+  send_window_weekday: "09:00-18:00"
+  send_window_weekend: "10:00-12:00"
+  min_delay_between_invitations_minutes: 3
+  max_delay_between_invitations_minutes: 7
+  account_warmup_week1_per_day: 5
+  account_warmup_week2_per_day: 10
+  acceptance_rate_minimum_threshold: 0.20  # Pause if below 20%
+  monitor_ssi_weekly: true
+  ssi_minimum_acceptable: 60

@@ -1,0 +1,194 @@
+# WorkSonar.ru Configuration
+# B2B Marketing Analytics Company — Russian Freelance Platforms
+# Apply in: WorkSonar Dashboard → My Searches
+
+# ================================================================
+# PLATFORM COVERAGE
+# WorkSonar monitors these Russian platforms:
+# ================================================================
+platforms:
+  - fl.ru
+  - kwork.ru
+  - freelance.ru
+  - workzilla.ru
+  - youdo.com
+  # Profi.ru is partially covered
+  # Note: Flaks.pro is a supplement for Profi.ru + Яндекс Услуги
+
+# ================================================================
+# SEARCH CONFIGURATION #1: Analytics & BI
+# ================================================================
+search_1:
+  name: "Аналитика и BI"
+  categories:
+    - "IT → Аналитика и Big Data"
+    - "IT → Разработка сайтов"  # Some BI projects here
+
+  keywords_positive:
+    # Core analytics
+    - "аналитика"
+    - "маркетинговая аналитика"
+    - "бизнес-аналитика"
+    - "BI"
+    - "бизнес интеллект"
+
+    # Dashboards
+    - "дашборд"
+    - "dashboard"
+    - "Power BI"
+    - "Tableau"
+    - "Looker Studio"
+    - "Google Data Studio"
+
+    # Data
+    - "анализ данных"
+    - "работа с данными"
+    - "визуализация данных"
+    - "отчётность"
+    - "отчёты"
+
+  keywords_negative:
+    - "дизайн"
+    - "вёрстка"
+    - "SEO"
+    - "копирайтинг"
+    - "перевод"
+    - "1С"
+
+  budget_min_rub: 5000
+  notification: telegram
+
+# ================================================================
+# SEARCH CONFIGURATION #2: Marketing Analytics
+# ================================================================
+search_2:
+  name: "Маркетинг-аналитика"
+  categories:
+    - "Маркетинг → Аналитика"
+    - "Маркетинг → Интернет-маркетинг"
+    - "Реклама → Контекстная реклама"
+
+  keywords_positive:
+    # Marketing data
+    - "маркетинг"
+    - "аналитика"
+    - "данные"
+    - "Python"
+
+    # Platforms
+    - "Google Analytics"
+    - "GA4"
+    - "Яндекс.Метрика"
+    - "Метрика"
+
+    # Attribution
+    - "атрибуция"
+    - "UTM"
+    - "сквозная аналитика"
+    - "сквозная"
+    - "Roistat"
+
+    # Performance marketing
+    - "ROAS"
+    - "ROI"
+    - "CPA"
+    - "CPL"
+    - "Performance"
+    - "контекстная реклама"
+    - "таргетированная реклама"
+    - "медиапланирование"
+
+    # CRM
+    - "CRM"
+    - "amoCRM"
+    - "Битрикс24"
+    - "воронка"
+
+  keywords_negative:
+    - "продвижение сайта"
+    - "SEO-статьи"
+    - "ссылочная масса"
+    - "контент"
+    - "тексты"
+    - "дизайн баннеров"
+    - "SMM"
+    - "таргет ВКонтакте" # Too operational, not analytics
+
+  budget_min_rub: 5000
+  notification: telegram
+
+# ================================================================
+# SEARCH CONFIGURATION #3: Python/Data (high-value signals)
+# ================================================================
+search_3:
+  name: "Python Data & Automation"
+  categories:
+    - "IT → Python"
+    - "IT → Аналитика и Big Data"
+
+  keywords_positive:
+    - "Python"
+    - "pandas"
+    - "аналитика"
+    - "автоматизация отчётов"
+    - "скрипт для аналитики"
+    - "парсинг для аналитики"
+    - "PostgreSQL"
+    - "ETL"
+
+  keywords_negative:
+    - "парсинг товаров"  # E-commerce scraping, not our scope
+    - "телеграм бот"     # Bot development, not analytics
+    - "автопостинг"
+
+  budget_min_rub: 10000   # Higher threshold for dev work
+  notification: telegram
+
+# ================================================================
+# SCORING THRESHOLDS
+# ================================================================
+scoring:
+  # WorkSonar's built-in AI match score (0–100%)
+  # We filter at 60%+ in our n8n pipeline (additional layer)
+  worksonar_min_match: 0  # Let WorkSonar decide, we filter in n8n
+
+  # Our additional AI scoring (applied in workflow 02)
+  our_min_score: 7  # From JOB_SCORE_MIN_NOTIFY env var
+
+# ================================================================
+# NOTIFICATION SETTINGS
+# ================================================================
+notifications:
+  channel: telegram
+  frequency: realtime  # Immediate alerts when match found
+  # Configure Telegram bot in WorkSonar dashboard:
+  # Settings → Notifications → Telegram → Enter bot token + chat ID
+
+# ================================================================
+# SUPPLEMENT: Flaks.pro Configuration
+# Covers: Profi.ru + Яндекс Услуги (not in WorkSonar)
+# ================================================================
+flaks_pro:
+  # Register separately at flaks.pro
+  categories:
+    - "Маркетинг"
+    - "Аналитика"
+    - "IT-услуги"
+  keywords:
+    - "маркетинговая аналитика"
+    - "BI-дашборд"
+    - "Google Analytics"
+    - "сквозная аналитика"
+  budget_min_rub: 5000
+  notification: telegram_bot
+
+# ================================================================
+# SUPPLEMENT: FBot.pro (Optional, for FL.ru depth)
+# Price: 199 RUB/mo — adds more FL.ru coverage
+# ================================================================
+fbot_pro:
+  enabled: false  # Enable if WorkSonar misses FL.ru niches
+  keywords:
+    - "аналитика"
+    - "маркетинг данные"
+    - "дашборд"

@@ -1,0 +1,79 @@
+# Company NAP Master Data
+# Used for consistent data across all platforms
+
+business:
+  name_en: "Marketing Analytics Company"
+  name_ru: "Маркетинговая Аналитика"
+  description_en: "B2B marketing analytics platform for data-driven marketing teams"
+  description_ru: "B2B платформа маркетинговой аналитики для измерения и оптимизации ROI"
+
+  # NAP (Name, Address, Phone) — must be IDENTICAL across all platforms
+  address:
+    street: "1 Marketing St, Suite 100"
+    city: "Moscow"
+    region: "Moscow"
+    postal_code: "121099"
+    country: "Russia"
+    country_code: "RU"
+
+  phone_primary: "+7 495 000-00-00"
+  phone_secondary: ""
+  email: "info@your-company.com"
+  website: "https://your-company.com"
+
+  # Business hours (local time)
+  hours:
+    monday:    "09:00-18:00"
+    tuesday:   "09:00-18:00"
+    wednesday: "09:00-18:00"
+    thursday:  "09:00-18:00"
+    friday:    "09:00-17:00"
+    saturday:  "closed"
+    sunday:    "closed"
+
+  # Categories (use platform-specific categories in respective platform configs)
+  categories_google:
+    primary: "Marketing consultant"
+    additional:
+      - "Software company"
+      - "Business management consultant"
+      - "Data analytics service"
+
+  categories_yandex:
+    primary: "Маркетинговые консультации"
+    additional:
+      - "Программное обеспечение"
+      - "Бизнес-аналитика"
+
+  # Services (shown in GBP services section)
+  services:
+    - name: "Marketing Attribution Modeling"
+      description: "Multi-touch attribution for B2B marketing channels"
+    - name: "ROI Dashboard"
+      description: "Real-time marketing ROI tracking across all channels"
+    - name: "Funnel Analytics"
+      description: "Full-funnel conversion analysis from awareness to revenue"
+    - name: "Marketing Mix Modeling"
+      description: "Statistical modeling of marketing spend effectiveness"
+
+# Target keywords for SE Ranking tracking
+rank_tracking:
+  keywords_google:
+    - "marketing analytics software"
+    - "B2B marketing attribution"
+    - "marketing ROI tracking"
+    - "marketing analytics platform"
+    - "marketing attribution tool"
+    - "multi-touch attribution software"
+
+  keywords_yandex:
+    - "маркетинговая аналитика"
+    - "ROI маркетинга"
+    - "атрибуция маркетинга"
+    - "маркетинговая аналитика B2B"
+    - "платформа маркетинговой аналитики"
+    - "отслеживание ROI маркетинга"
+
+  geo_targets:
+    google: ["Moscow, Russia", "Saint Petersburg, Russia"]
+    yandex: ["Москва", "Санкт-Петербург", "Россия"]

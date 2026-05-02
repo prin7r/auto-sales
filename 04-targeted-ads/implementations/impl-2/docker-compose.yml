@@ -1,0 +1,127 @@
+version: "3.9"
+
+services:
+  # n8n workflow automation
+  n8n:
+    image: n8nio/n8n:1.88.0
+    container_name: ads-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=${N8N_BASIC_AUTH_ACTIVE:-true}
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD}
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=${N8N_PROTOCOL:-http}
+      - WEBHOOK_URL=${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      - GENERIC_TIMEZONE=Europe/Moscow
+      - TZ=Europe/Moscow
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=n8n
+      - DB_POSTGRESDB_USER=n8n_user
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
+      # Pass through all env vars for use in workflows
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - PYTHON_API_URL=http://python-api:8000
+      - GOOGLE_SHEETS_DOC_ID=${GOOGLE_SHEETS_DOC_ID}
+      - HUBSPOT_API_KEY=${HUBSPOT_API_KEY}
+      - GOOGLE_AI_API_KEY=${GOOGLE_AI_API_KEY}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - BUDGET_MAX_SHIFT_PCT=${BUDGET_MAX_SHIFT_PCT:-20}
+      - BUDGET_HUMAN_CONFIRM_THRESHOLD_PCT=${BUDGET_HUMAN_CONFIRM_THRESHOLD_PCT:-30}
+      - ROAS_HIGH_THRESHOLD=${ROAS_HIGH_THRESHOLD:-4.0}
+      - ROAS_LOW_THRESHOLD=${ROAS_LOW_THRESHOLD:-1.5}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ads-net
+
+  # Python FastAPI service (Google Ads + Meta API calls)
+  python-api:
+    build:
+      context: ./python
+      dockerfile: Dockerfile
+    container_name: ads-python-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=${POSTGRES_DB:-ads_analytics}
+      - POSTGRES_USER=${POSTGRES_USER:-ads}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    volumes:
+      - ./python:/app
+      - ./config:/app/config:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ads-net
+    command: uvicorn api.app:app --host 0.0.0.0 --port 8000 --reload
+
+  # PostgreSQL — metrics data warehouse
+  postgres:
+    image: postgres:16-alpine
+    container_name: ads-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=n8n_user
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=n8n
+      # Create additional database for ads analytics
+      - POSTGRES_MULTIPLE_DATABASES=n8n,ads_analytics
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-ads-schema.sql:ro
+      - ./db/init-multiple-dbs.sh:/docker-entrypoint-initdb.d/00-init-dbs.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U n8n_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ads-net
+
+  # Scheduled Python tasks (metrics collection, etc.)
+  scheduler:
+    build:
+      context: ./python
+      dockerfile: Dockerfile
+    container_name: ads-scheduler
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - POSTGRES_HOST=postgres
+    volumes:
+      - ./python:/app
+      - ./config:/app/config:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ads-net
+    command: python -m scheduler.main
+    profiles:
+      - full  # docker compose --profile full up
+
+volumes:
+  n8n_data:
+  postgres_data:
+
+networks:
+  ads-net:
+    driver: bridge

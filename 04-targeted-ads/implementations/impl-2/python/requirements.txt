@@ -1,0 +1,42 @@
+# Google Ads Python SDK
+google-ads==30.0.0
+
+# Meta Marketing API (Facebook Business SDK)
+facebook-business==22.0.0
+
+# Google Analytics Data API
+google-analytics-data==0.18.14
+
+# Google Sheets API
+google-api-python-client==2.139.0
+google-auth==2.39.0
+google-auth-oauthlib==1.2.1
+
+# FastAPI (Python API for n8n to call)
+fastapi==0.115.12
+uvicorn[standard]==0.34.2
+
+# Database
+asyncpg==0.30.0
+psycopg2-binary==2.9.10
+sqlalchemy==2.0.41
+
+# HTTP client
+httpx==0.28.1
+requests==2.32.3
+
+# Data processing
+pandas==2.2.3
+pydantic==2.11.3
+pydantic-settings==2.9.1
+
+# Scheduling (for standalone scheduler service)
+apscheduler==3.11.0
+
+# Utilities
+python-dotenv==1.1.0
+tenacity==9.1.2      # retry logic for API calls
+structlog==25.3.0    # structured logging
+
+# Google AI (Gemini)
+google-generativeai==0.8.5

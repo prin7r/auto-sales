@@ -1,0 +1,102 @@
+{
+  "name": "05 - Retroactive Batch Repurposing",
+  "description": "Manual trigger to repurpose existing content library. Process top 10 articles in batch.",
+  "nodes": [
+    {
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {}
+    },
+    {
+      "id": "input-urls",
+      "name": "Input: Article URLs to Process",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [460, 300],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "name": "article_urls",
+              "value": "[\n  \"https://yourdomain.com/article-1/\",\n  \"https://yourdomain.com/article-2/\",\n  \"https://yourdomain.com/article-3/\"\n]",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-urls",
+      "name": "Parse URL List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "parameters": {
+        "jsCode": "const urlsRaw = $input.first().json.article_urls;\nconst urls = JSON.parse(urlsRaw);\nreturn urls.map(url => ({json: {url}}));"
+      }
+    },
+    {
+      "id": "process-article",
+      "name": "Extract + Generate All Formats",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [900, 300],
+      "parameters": {
+        "command": "docker exec content-repurpose-scripts bash -c \"python /app/content_extractor.py --url '{{$json.url}}' --lang ru > /tmp/article_result.json 2>&1 && ARTICLE_ID=$(cat /tmp/article_result.json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d[\\\"article_id\\\"])') && python /app/format_generator.py --article-id $ARTICLE_ID --formats all\""
+      }
+    },
+    {
+      "id": "wait-between-articles",
+      "name": "Wait 30s Between Articles",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [1120, 300],
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "parse-batch-result",
+      "name": "Parse Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1340, 300],
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout || '';\nconst lastLine = stdout.trim().split('\\n').pop();\ntry {\n  const result = JSON.parse(lastLine);\n  return [{json: result}];\n} catch(e) {\n  return [{json: {status: 'error', raw: lastLine.slice(0, 200)}}];\n}"
+      }
+    },
+    {
+      "id": "batch-summary",
+      "name": "Send Batch Summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1340, 500],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_EDITOR_CHAT_ID}}",
+        "text": "✅ *Retroactive Repurposing Batch Complete*\n\nAll articles processed. Check Airtable → Repurposing Log for status.\n\nNext step: review Habr/VC.ru Queue and post manually (15 min per article).",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {"main": [[{"node": "Input: Article URLs to Process"}]]},
+    "Input: Article URLs to Process": {"main": [[{"node": "Parse URL List"}]]},
+    "Parse URL List": {"main": [[{"node": "Process Article"}]]},
+    "Process Article": {"main": [[{"node": "Wait 30s Between Articles"}]]},
+    "Wait 30s Between Articles": {"main": [[{"node": "Parse Result"}]]},
+    "Parse Result": {"main": [[{"node": "Send Batch Summary"}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["repurposing", "batch", "retroactive"],
+  "setup_instructions": [
+    "1. Edit 'Input: Article URLs to Process' node — replace with your actual article URLs",
+    "2. Run manually: click 'Execute Workflow'",
+    "3. Processing time: ~2-3 minutes per article",
+    "4. Results: all formats generated and stored in PostgreSQL + Airtable"
+  ]
+}

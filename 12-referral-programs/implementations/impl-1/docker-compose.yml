@@ -1,0 +1,88 @@
+version: "3.8"
+
+services:
+  # PostgreSQL — partner database, referral ledger, payout audit log
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-refferq}
+      - POSTGRES_USER=${POSTGRES_USER:-refferq}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Note: Prisma uses migrations (db-migrate.sh), not a raw init.sql.
+      # Remove the init.sql volume mount — schema is applied via `npx prisma migrate deploy`.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-refferq}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # n8n — CRM enrichment + notification layer
+  n8n:
+    image: n8nio/n8n:latest
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=${N8N_WEBHOOK_BASE_URL:-http://localhost:5678}/
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD}
+      - N8N_LOG_LEVEL=info
+      # CRM integrations
+      - HUBSPOT_ACCESS_TOKEN=${HUBSPOT_ACCESS_TOKEN}
+      - AMOCRM_SUBDOMAIN=${AMOCRM_SUBDOMAIN}
+      - AMOCRM_ACCESS_TOKEN=${AMOCRM_ACCESS_TOKEN}
+      - AMOCRM_REFERRAL_TAG=${AMOCRM_REFERRAL_TAG:-Партнер}
+      # Notifications
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_PARTNER_CHANNEL_ID=${TELEGRAM_PARTNER_CHANNEL_ID}
+      - RESEND_API_KEY=${RESEND_API_KEY}
+      - FROM_EMAIL_RU=${FROM_EMAIL_RU}
+      - FROM_EMAIL_EN=${FROM_EMAIL_EN}
+      # Refferq API for reading events
+      - REFFERQ_API_SECRET=${REFFERQ_API_SECRET}
+      - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n-workflows:/workflows:ro
+
+  # Payout service — currency routing microservice
+  payout-service:
+    build:
+      context: ./payout-service
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - PORT=3001
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}
+      - YOOKASSA_SHOP_ID=${YOOKASSA_SHOP_ID}
+      - YOOKASSA_SECRET_KEY=${YOOKASSA_SECRET_KEY}
+      - WISE_API_TOKEN=${WISE_API_TOKEN}
+      - WISE_PROFILE_ID=${WISE_PROFILE_ID}
+      - WISE_API_URL=${WISE_API_URL}
+      - REFFERQ_WEBHOOK_SECRET=${REFFERQ_WEBHOOK_SECRET}
+      - MIN_PAYOUT_AMOUNT_USD=${MIN_PAYOUT_AMOUNT_USD:-50}
+      - MIN_PAYOUT_AMOUNT_RUB=${MIN_PAYOUT_AMOUNT_RUB:-3000}
+
+volumes:
+  postgres_data:
+    driver: local
+  n8n_data:
+    driver: local

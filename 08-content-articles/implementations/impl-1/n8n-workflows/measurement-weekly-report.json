@@ -1,0 +1,42 @@
+{
+  "name": "Weekly Measurement Report — Every Monday 9am",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {"interval": [{"field": "cronExpression", "expression": "0 9 * * 1"}]}
+      },
+      "id": "cron-trigger",
+      "name": "Every Monday 9am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/measurement_report.py"
+      },
+      "id": "run-report",
+      "name": "Run Weekly Report Script",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [450, 300],
+      "notes": "Pulls GA4, HubSpot, pipeline stats; sends Slack report"
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = JSON.parse($input.first().json.stdout || '{}');\nconst stderr = $input.first().json.stderr || '';\nif (stderr) console.error('[MEASUREMENT_REPORT] stderr:', stderr);\nreturn [{ json: result }];"
+      },
+      "id": "parse-report",
+      "name": "Parse Report Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    }
+  ],
+  "connections": {
+    "Every Monday 9am": {"main": [[{"node": "Run Weekly Report Script", "type": "main", "index": 0}]]},
+    "Run Weekly Report Script": {"main": [[{"node": "Parse Report Output", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["measurement", "reporting", "scheduled"]
+}

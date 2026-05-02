@@ -1,0 +1,126 @@
+{
+  "name": "Local SEO — WF-1 Yandex Review Monitor + AI Response",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "hours", "hoursInterval": 24 }]
+        }
+      },
+      "name": "Daily Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [250, 300],
+      "id": "daily-trigger"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.YANDEX_BUSINESS_API_BASE }}/companies/{{ $env.YANDEX_BUSINESS_COMPANY_ID }}/reviews?status=NOT_REPLIED&limit=50",
+        "method": "GET",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "Authorization", "value": "=OAuth {{ $env.YANDEX_BUSINESS_OAUTH_TOKEN }}" },
+              { "name": "Content-Type", "value": "application/json" }
+            ]
+          }
+        }
+      },
+      "name": "Yandex Business — Get Unreplied Reviews",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [450, 300],
+      "id": "yandex-reviews"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filter and prepare reviews for processing\nconst reviews = $input.first().json.reviews || [];\n\nif (reviews.length === 0) {\n  return [{ json: { status: 'no_new_reviews', count: 0 } }];\n}\n\nreturn reviews.map(review => ({\n  json: {\n    review_id: review.id,\n    review_text: review.text || '',\n    rating: review.rating, // 1-5\n    author_name: review.author?.name || 'Клиент',\n    created_at: review.created_at,\n    requires_alert: review.rating <= parseInt(process.env.REVIEW_ALERT_MAX_RATING || '3'),\n    auto_respond: review.rating >= parseInt(process.env.REVIEW_AUTO_POST_MIN_RATING || '4')\n  }\n}));"
+      },
+      "name": "Parse Reviews",
+      "type": "n8n-nodes-base.code",
+      "position": [650, 300],
+      "id": "parse-reviews"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [{ "value1": "={{ $json.rating }}", "operation": "largerEqual", "value2": 4 }]
+        }
+      },
+      "name": "High or Low Rating?",
+      "type": "n8n-nodes-base.if",
+      "position": [850, 300],
+      "id": "rating-check"
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" },
+              { "name": "anthropic-version", "value": "2023-06-01" },
+              { "name": "content-type", "value": "application/json" }
+            ]
+          }
+        },
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"model\": \"{{ $env.CLAUDE_MODEL }}\",\n  \"max_tokens\": 300,\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Ты менеджер по работе с клиентами в маркетинговой аналитической компании. Напиши профессиональный, искренний ответ на положительный отзыв клиента на Яндекс Картах. Отзыв: \\\"{{ $json.review_text }}\\\". Имя клиента: {{ $json.author_name }}. Оценка: {{ $json.rating }}/5. Ответ должен: 1) Поблагодарить клиента по имени, 2) Упомянуть конкретный аспект из отзыва, 3) Пригласить снова обратиться. Не более 3 предложений. Только текст ответа, без пояснений.\"\n    }\n  ]\n}"
+        }
+      },
+      "name": "Claude — Generate RU Response",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1050, 200],
+      "id": "claude-response"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.YANDEX_BUSINESS_API_BASE }}/companies/{{ $env.YANDEX_BUSINESS_COMPANY_ID }}/reviews/{{ $('Parse Reviews').item.json.review_id }}/reply",
+        "method": "POST",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "Authorization", "value": "=OAuth {{ $env.YANDEX_BUSINESS_OAUTH_TOKEN }}" },
+              { "name": "Content-Type", "value": "application/json" }
+            ]
+          }
+        },
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"text\": \"{{ $json.content[0].text }}\"\n}"
+        }
+      },
+      "name": "Yandex — Post Auto-Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1250, 200],
+      "id": "yandex-reply"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_TEAM_CHAT_ID }}\",\n  \"text\": \"⚠️ <b>Яндекс: Негативный отзыв!</b>\\n\\n⭐ Оценка: {{ $('Parse Reviews').item.json.rating }}/5\\n👤 Клиент: {{ $('Parse Reviews').item.json.author_name }}\\n\\n📝 Текст: {{ $('Parse Reviews').item.json.review_text }}\\n\\n➡️ Требуется ручной ответ в Яндекс.Бизнес\",\n  \"parse_mode\": \"HTML\"\n}"
+        }
+      },
+      "name": "Telegram — Alert Low Rating",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1050, 400],
+      "id": "telegram-alert"
+    }
+  ],
+  "connections": {
+    "Daily Trigger": { "main": [[{ "node": "Yandex Business — Get Unreplied Reviews", "type": "main", "index": 0 }]] },
+    "Yandex Business — Get Unreplied Reviews": { "main": [[{ "node": "Parse Reviews", "type": "main", "index": 0 }]] },
+    "Parse Reviews": { "main": [[{ "node": "High or Low Rating?", "type": "main", "index": 0 }]] },
+    "High or Low Rating?": {
+      "main": [
+        [{ "node": "Claude — Generate RU Response", "type": "main", "index": 0 }],
+        [{ "node": "Telegram — Alert Low Rating", "type": "main", "index": 0 }]
+      ]
+    },
+    "Claude — Generate RU Response": { "main": [[{ "node": "Yandex — Post Auto-Reply", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

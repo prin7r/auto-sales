@@ -1,0 +1,69 @@
+# ============================================================
+# Company Services — Knowledge Base
+# Edit this file and re-run: python src/intelligence/load_company_kb.py
+# ============================================================
+
+company:
+  name: "[Your Company Name]"
+  tagline: "B2B Marketing Analytics — from scattered data to clear ROI"
+  years_experience: 8
+  team_size: 3
+  location: "Remote"
+
+services:
+  - id: attribution
+    name: "Marketing Attribution & ROI Measurement"
+    description: |
+      Multi-touch attribution models showing which channels drive revenue.
+      Connected to Google Ads, Meta, LinkedIn, HubSpot/Salesforce CRM.
+    deliverables:
+      - Attribution model (Python/SQL)
+      - Automated data pipeline
+      - Executive dashboard
+    timeline: "4–6 weeks"
+    price_range: "$5,000–$15,000 fixed"
+    typical_result: "25–35% CAC reduction within 90 days"
+
+  - id: dashboard
+    name: "Marketing BI Dashboard"
+    description: |
+      Consolidated marketing performance dashboard pulling from all ad platforms,
+      CRM, and website analytics in one unified view.
+    deliverables:
+      - ETL pipeline (Python)
+      - PostgreSQL or BigQuery warehouse
+      - Metabase / Power BI / Tableau dashboard
+    timeline: "2–3 weeks"
+    price_range: "$2,500–$7,500 fixed"
+    typical_result: "Marketing reporting time reduced from 8h to 30 min/week"
+
+  - id: infrastructure
+    name: "Marketing Data Infrastructure"
+    description: |
+      Design and implement marketing data stack from scratch.
+      Event tracking, data warehouse, ETL pipelines, reporting automation.
+    deliverables:
+      - Event tracking setup (GA4, Segment, Mixpanel)
+      - Data warehouse schema
+      - Automated data pipelines
+    timeline: "6–10 weeks"
+    price_range: "$10,000–$25,000 fixed"
+    typical_result: "Full marketing data observability; future analytics work 5× faster"
+
+  - id: analytics_retainer
+    name: "Ongoing Analytics Retainer"
+    description: |
+      Monthly analytics support: dashboard maintenance, new metrics,
+      campaign analysis, quarterly business review presentations.
+    deliverables:
+      - Weekly performance report
+      - Ad-hoc analysis requests
+      - Dashboard updates
+    timeline: "Ongoing"
+    price_range: "$2,000–$5,000/month"
+
+hourly_rate:
+  min: 75
+  max: 150
+  currency: USD
+  note: "Rate depends on project complexity and required expertise depth"

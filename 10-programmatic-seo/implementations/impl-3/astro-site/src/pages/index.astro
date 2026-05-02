@@ -1,0 +1,175 @@
+---
+import { Client } from 'pg';
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+// Fetch industry + top metrics summary for homepage
+const client = new Client({ connectionString: import.meta.env.DATABASE_URL });
+
+interface IndustrySummary {
+  industry: string;
+  industry_label: string;
+  slug_industry: string;
+  page_count: string;
+}
+
+interface TopPage {
+  industry_label: string;
+  metric_label: string;
+  slug_industry: string;
+  slug_metric: string;
+  avg_value: number;
+  metric_unit: string;
+}
+
+let industries: IndustrySummary[] = [];
+let topPages: TopPage[] = [];
+
+try {
+  await client.connect();
+
+  const industryResult = await client.query<IndustrySummary>(`
+    SELECT industry, industry_label, slug_industry, COUNT(*) as page_count
+    FROM page_data
+    WHERE is_published = TRUE
+    GROUP BY industry, industry_label, slug_industry
+    ORDER BY industry_label
+  `);
+  industries = industryResult.rows;
+
+  const topResult = await client.query<TopPage>(`
+    SELECT industry_label, metric_label, slug_industry, slug_metric,
+           avg_value::float, metric_unit
+    FROM page_data
+    WHERE is_published = TRUE
+    ORDER BY industry, metric
+    LIMIT 12
+  `);
+  topPages = topResult.rows;
+} catch (err) {
+  console.error('Database connection failed:', err);
+} finally {
+  await client.end();
+}
+
+function formatValue(value: number, unit: string): string {
+  if (unit === 'USD') return `$${Math.round(value).toLocaleString('en-US')}`;
+  if (unit === '%') return `${value.toFixed(1)}%`;
+  if (unit === 'ratio') return `${value.toFixed(1)}:1`;
+  if (unit === 'days') return `${Math.round(value)} days`;
+  return value.toString();
+}
+
+const totalPages = industries.reduce((sum, i) => sum + parseInt(i.page_count), 0);
+
+const siteUrl = import.meta.env.SITE_URL || 'https://benchmarks.yourdomain.com';
+const homepageSchema = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "Marketing Analytics Benchmarks",
+  "url": siteUrl,
+  "description": "Real industry benchmark data for marketing KPIs: ROI, CAC, LTV, conversion rates, and more across 20+ industries.",
+  "potentialAction": {
+    "@type": "SearchAction",
+    "target": `${siteUrl}/search?q={search_term_string}`,
+    "query-input": "required name=search_term_string",
+  },
+};
+---
+
+<BaseLayout
+  title="Marketing Analytics Benchmarks by Industry — 2025 Data"
+  description={`Real benchmark data for ${totalPages}+ industry×metric combinations: Marketing ROI, CAC, LTV:CAC, conversion rates across ${industries.length} industries. Updated 2025.`}
+  schema={homepageSchema}
+>
+  <!-- Hero -->
+  <section class="bg-gradient-to-br from-blue-700 to-blue-900 text-white py-20 px-4">
+    <div class="max-w-4xl mx-auto text-center">
+      <h1 class="text-4xl md:text-5xl font-bold mb-6">
+        Marketing Analytics Benchmarks
+      </h1>
+      <p class="text-xl text-blue-200 mb-8">
+        Real data from {totalPages}+ industry benchmarks. Know where your marketing stands.
+      </p>
+      <div class="flex flex-wrap justify-center gap-3 text-sm">
+        {industries.slice(0, 6).map((ind) => (
+          <a
+            href={`/${ind.slug_industry}/`}
+            class="bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-full border border-white/20 transition"
+          >
+            {ind.industry_label}
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- Stats bar -->
+  <section class="bg-blue-50 border-b border-blue-100 py-6 px-4">
+    <div class="max-w-4xl mx-auto flex flex-wrap justify-center gap-8 text-center">
+      <div>
+        <div class="text-2xl font-bold text-blue-700">{totalPages}+</div>
+        <div class="text-sm text-gray-600">Benchmark Pages</div>
+      </div>
+      <div>
+        <div class="text-2xl font-bold text-blue-700">{industries.length}</div>
+        <div class="text-sm text-gray-600">Industries Covered</div>
+      </div>
+      <div>
+        <div class="text-2xl font-bold text-blue-700">10</div>
+        <div class="text-sm text-gray-600">Key Marketing Metrics</div>
+      </div>
+      <div>
+        <div class="text-2xl font-bold text-blue-700">2025</div>
+        <div class="text-sm text-gray-600">Data Updated</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Browse by Industry -->
+  <section class="max-w-4xl mx-auto px-4 py-12">
+    <h2 class="text-2xl font-bold text-gray-900 mb-6">Browse by Industry</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {industries.map((ind) => (
+        <a
+          href={`/${ind.slug_industry}/`}
+          class="border border-gray-200 rounded-xl p-5 hover:border-blue-300 hover:shadow-md transition group"
+        >
+          <h3 class="font-semibold text-gray-900 group-hover:text-blue-600 mb-1">
+            {ind.industry_label}
+          </h3>
+          <p class="text-sm text-gray-500">{ind.page_count} benchmarks</p>
+        </a>
+      ))}
+    </div>
+  </section>
+
+  <!-- Top Benchmarks -->
+  <section class="bg-gray-50 py-12 px-4">
+    <div class="max-w-4xl mx-auto">
+      <h2 class="text-2xl font-bold text-gray-900 mb-6">Popular Benchmarks</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {topPages.map((page) => (
+          <a
+            href={`/${page.slug_industry}/${page.slug_metric}/`}
+            class="bg-white border border-gray-200 rounded-xl p-5 hover:border-blue-300 hover:shadow-md transition group"
+          >
+            <div class="flex items-start justify-between">
+              <div>
+                <div class="text-xs font-medium text-blue-600 mb-1">{page.industry_label}</div>
+                <h3 class="font-semibold text-gray-900 group-hover:text-blue-600">
+                  {page.metric_label}
+                </h3>
+              </div>
+              <div class="text-right">
+                <div class="text-xl font-bold text-blue-700">
+                  {formatValue(page.avg_value, page.metric_unit)}
+                </div>
+                <div class="text-xs text-gray-500">avg</div>
+              </div>
+            </div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+</BaseLayout>

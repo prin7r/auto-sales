@@ -1,0 +1,171 @@
+# Vollna.com Job Filter Configuration
+# B2B Marketing Analytics Company — Upwork Filters
+# Apply in: Vollna Dashboard → Job Filters
+
+# ================================================================
+# BUDGET FILTERS
+# ================================================================
+budget:
+  hourly_min: 25           # Minimum $25/hr (our target: $50–150/hr)
+  hourly_max: null         # No upper limit
+  fixed_min: 500           # Minimum $500 for fixed-price projects
+  fixed_max: null
+
+# ================================================================
+# CLIENT QUALITY FILTERS
+# ================================================================
+client:
+  rating_min: 4.5          # Only clients with 4.5+ rating (out of 5)
+  reviews_min: 3           # At least 3 reviews from freelancers
+  total_spent_min: 1000    # Client has spent at least $1,000 on Upwork
+  payment_verified: true   # Payment method must be verified
+  hire_rate_min: 50        # Client hires at least 50% of the time
+
+# ================================================================
+# COMPETITION FILTERS (Minimize competition)
+# ================================================================
+competition:
+  proposals_max: 20        # No more than 20 competing proposals
+  # Note: 0–5 is ideal, 5–15 is acceptable, 15–20 is borderline
+
+# ================================================================
+# FRESHNESS FILTER
+# ================================================================
+freshness:
+  posted_within_hours: 2   # Only jobs posted in the last 2 hours
+  # Being early = higher profile view rate (PVR)
+
+# ================================================================
+# KEYWORD FILTERS (Positive — must match at least one)
+# ================================================================
+keywords:
+  include:
+    # Primary (marketing analytics core)
+    - "marketing analytics"
+    - "marketing analysis"
+    - "digital marketing analytics"
+    - "marketing data analyst"
+
+    # BI and dashboards
+    - "BI dashboard"
+    - "business intelligence"
+    - "Looker Studio"
+    - "Google Data Studio"
+    - "Power BI"
+    - "Tableau"
+    - "data visualization"
+
+    # Attribution and tracking
+    - "attribution model"
+    - "marketing attribution"
+    - "GA4"
+    - "Google Analytics 4"
+    - "UTM tracking"
+    - "conversion tracking"
+
+    # Analytics tools
+    - "Google Analytics"
+    - "analytics consultant"
+    - "analytics setup"
+    - "analytics audit"
+
+    # Data/reporting
+    - "marketing report"
+    - "marketing ROI"
+    - "ROAS analysis"
+    - "performance marketing"
+    - "marketing data"
+    - "data-driven marketing"
+
+    # CRM analytics
+    - "CRM analytics"
+    - "HubSpot analytics"
+    - "Salesforce analytics"
+    - "pipeline analytics"
+
+  exclude:
+    # Unrelated services
+    - "logo design"
+    - "graphic design"
+    - "wordpress"
+    - "SEO link building"
+    - "content writing"
+    - "translation"
+    - "video editing"
+    - "social media posts"
+
+    # Low-budget indicators
+    - "quick task"
+    - "simple report"
+    - "one page"
+
+    # Not our market
+    - "entry level"
+    - "beginner"
+
+# ================================================================
+# JOB TYPE FILTERS
+# ================================================================
+job_type:
+  include:
+    - "hourly"
+    - "fixed-price"
+  exclude: []
+
+# ================================================================
+# EXPERIENCE LEVEL
+# ================================================================
+experience:
+  include:
+    - "expert"
+    - "intermediate"
+  # We skip "entry" as those have very low budgets
+
+# ================================================================
+# CONTRACT TYPE
+# ================================================================
+contract:
+  include:
+    - "ongoing"      # Long-term clients preferred
+    - "one-time"
+  note: "Prefer 'ongoing' projects for LTV; one-time is fine for portfolio"
+
+# ================================================================
+# VOLLNA SPECIFIC SETTINGS
+# ================================================================
+vollna_settings:
+  # Auto-bidding (enable only after profile has 5+ reviews)
+  auto_bidding_enabled: false    # Start with monitoring only
+  auto_bidding_daily_limit: 5   # Max auto-bids per day when enabled
+
+  # Cover letter generation (Vollna AI)
+  use_vollna_ai_cover_letter: false  # Prefer our n8n AI (better quality)
+
+  # Notifications
+  notification_channel: "webhook"   # Send to our n8n webhook
+  notification_email: false
+
+  # Webhook (fill in after n8n is deployed)
+  webhook_url: "https://YOUR_N8N_DOMAIN/webhook/vollna-webhook"
+  webhook_secret: "VOLLNA_WEBHOOK_SECRET_from_env"
+
+# ================================================================
+# SCORING GUIDANCE (for reference, actual scoring done in n8n)
+# ================================================================
+manual_scoring_guide:
+  ideal_project:
+    budget: ">$2,000 fixed or >$50/hr"
+    competition: "<10 proposals"
+    client_spent: ">$5,000"
+    keywords: "matches 2+ primary keywords"
+
+  good_project:
+    budget: "$500–2,000 fixed or $25–50/hr"
+    competition: "10–20 proposals"
+    client_spent: "$1,000–5,000"
+
+  skip_if:
+    - "Client has 0 previous hires"
+    - "Posted 3+ days ago"
+    - "Budget marked as 'to be determined'"
+    - "50+ existing proposals"

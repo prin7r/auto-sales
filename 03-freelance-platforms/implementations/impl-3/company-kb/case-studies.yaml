@@ -1,0 +1,56 @@
+# ============================================================
+# Case Studies — Portfolio Evidence for Proposals
+# ============================================================
+
+case_studies:
+  - id: saas_attribution
+    title: "B2B SaaS: 32% CAC Reduction via Attribution"
+    industry: SaaS
+    company_size: "Series A, $15M ARR"
+    problem: |
+      Could not identify which of 7 marketing channels drove qualified pipeline.
+      Marketing team manually pulled reports from 7 tools weekly.
+    solution: |
+      Built multi-touch attribution model connecting Google Ads, LinkedIn,
+      content, and HubSpot CRM. Python + dbt + BigQuery data warehouse.
+    result:
+      - "CAC reduced 32% in 90 days"
+      - "Identified LinkedIn drove 60% of closed deals (was getting 15% of budget)"
+      - "Client scaled LinkedIn spend 3×"
+      - "Reporting time: 8h → 45min/week"
+    timeline: "5 weeks"
+    value: "$8,500 fixed"
+
+  - id: ecommerce_dashboard
+    title: "B2B Marketplace: Unified Marketing Dashboard"
+    industry: "E-commerce (B2B)"
+    company_size: "100 employees, $5M revenue"
+    problem: |
+      6 separate tools (Google Ads, Meta, Klaviyo, Shopify, HubSpot, GA4).
+      CMO spent 12h/week compiling manual Excel reports.
+    solution: |
+      Built PostgreSQL data warehouse with Python ETL pulling from all 6 sources.
+      Built Metabase dashboard with 8 key CMO metrics, updated daily.
+    result:
+      - "Reporting time: 12h → 45min/week"
+      - "CMO makes channel decisions daily vs monthly"
+      - "First channel reallocation: 20% reduction in Meta spend, +15% Google"
+    timeline: "3 weeks"
+    value: "$6,000 fixed"
+
+  - id: fintech_infrastructure
+    title: "Fintech: Marketing Data Infrastructure from Scratch"
+    industry: Fintech
+    company_size: "Series B, 200 employees"
+    problem: |
+      Marketing team tracking events manually. No centralized data.
+      Could not measure CAC or attribute revenue to campaigns.
+    solution: |
+      Full marketing data stack: Segment event tracking, BigQuery warehouse,
+      dbt transformations, Looker Studio dashboard.
+    result:
+      - "First time seeing accurate CAC by channel"
+      - "Identified top campaign had 10× better CAC than assumed"
+      - "Marketing budget reallocation: +$200K/year efficiency gain"
+    timeline: "8 weeks"
+    value: "$18,000 fixed"

@@ -1,0 +1,122 @@
+{
+  "name": "Referral — WF-1 New Affiliate → Dual CRM Routing",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "refferq-affiliate-created",
+        "options": {}
+      },
+      "name": "Webhook — Affiliate Created",
+      "type": "n8n-nodes-base.webhook",
+      "webhookId": "refferq-affiliate-created",
+      "position": [250, 300],
+      "id": "webhook-new-affiliate"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verify Refferq HMAC-SHA256 webhook signature\nconst crypto = require('crypto');\nconst webhookSecret = process.env.REFFERQ_WEBHOOK_SECRET || '';\nconst rawBody = JSON.stringify($input.first().json);\nconst signature = $input.first().headers?.['x-refferq-signature'] || '';\n\nif (webhookSecret) {\n  const computed = 'sha256=' + crypto.createHmac('sha256', webhookSecret)\n    .update(rawBody, 'utf-8').digest('hex');\n  if (computed !== signature) {\n    throw new Error('Invalid webhook signature — possible tampering');\n  }\n}\n\nconst event = $input.first().json;\nconst affiliate = event.data;\n\n// Determine routing: RU (amoCRM + Telegram) or global (HubSpot + Email)\nconst isRussian = affiliate.country === 'RU' || affiliate.currency === 'RUB';\n\nreturn [{ json: {\n  affiliate_id: affiliate.id,\n  email: affiliate.email,\n  first_name: affiliate.firstName,\n  last_name: affiliate.lastName,\n  company: affiliate.company || '',\n  country: affiliate.country,\n  currency: affiliate.currency,\n  referral_code: affiliate.referralCode,\n  is_russian: isRussian,\n  telegram_user_id: affiliate.telegramUserId || null,\n  event_type: event.type\n}}];"
+      },
+      "name": "Verify + Parse Affiliate",
+      "type": "n8n-nodes-base.code",
+      "position": [450, 300],
+      "id": "verify-parse"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.is_russian }}", "value2": true }]
+        }
+      },
+      "name": "Russian or Global?",
+      "type": "n8n-nodes-base.if",
+      "position": [650, 300],
+      "id": "routing-check"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "contact",
+        "operation": "create",
+        "additionalFields": {
+          "firstname": "={{ $json.first_name }}",
+          "lastname": "={{ $json.last_name }}",
+          "email": "={{ $json.email }}",
+          "company": "={{ $json.company }}",
+          "country": "={{ $json.country }}",
+          "properties": {
+            "values": [
+              { "property": "referral_source", "value": "affiliate_program" },
+              { "property": "affiliate_code", "value": "={{ $json.referral_code }}" },
+              { "property": "partner_type", "value": "affiliate" }
+            ]
+          }
+        }
+      },
+      "name": "HubSpot — Create Partner Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "position": [850, 200],
+      "id": "hubspot-contact"
+    },
+    {
+      "parameters": {
+        "url": "=https://{{ $env.AMOCRM_SUBDOMAIN }}.amocrm.ru/api/v4/contacts",
+        "method": "POST",
+        "options": {
+          "headers": {
+            "values": [
+              { "name": "Authorization", "value": "=Bearer {{ $env.AMOCRM_ACCESS_TOKEN }}" }
+            ]
+          }
+        },
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"_embedded\": {\n    \"contacts\": [{\n      \"first_name\": \"{{ $json.first_name }}\",\n      \"last_name\": \"{{ $json.last_name }}\",\n      \"custom_fields_values\": [\n        { \"field_code\": \"EMAIL\", \"values\": [{ \"value\": \"{{ $json.email }}\", \"enum_code\": \"WORK\" }] },\n        { \"field_code\": \"COMPANY\", \"values\": [{ \"value\": \"{{ $json.company }}\" }] }\n      ],\n      \"_embedded\": {\n        \"tags\": [{ \"name\": \"{{ $env.AMOCRM_REFERRAL_TAG }}\" }, { \"name\": \"affiliate_{{ $json.referral_code }}\" }]\n      }\n    }]\n  }\n}"
+        }
+      },
+      "name": "amoCRM — Create Партнер Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [850, 400],
+      "id": "amocrm-contact"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "body": {
+          "mode": "json",
+          "jsonBody": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_PARTNER_CHANNEL_ID }}\",\n  \"text\": \"🎉 Новый партнёр зарегистрировался!\\n\\n👤 {{ $('Verify + Parse Affiliate').first().json.first_name }} {{ $('Verify + Parse Affiliate').first().json.last_name }}\\n🏢 {{ $('Verify + Parse Affiliate').first().json.company }}\\n🔑 Код реферала: <code>{{ $('Verify + Parse Affiliate').first().json.referral_code }}</code>\",\n  \"parse_mode\": \"HTML\"\n}"
+        }
+      },
+      "name": "Telegram — Welcome RU Partner",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1050, 400],
+      "id": "telegram-welcome-ru"
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.FROM_EMAIL_EN }}",
+        "toEmail": "={{ $('Verify + Parse Affiliate').first().json.email }}",
+        "subject": "Welcome to the Partner Program!",
+        "text": "=Hi {{ $('Verify + Parse Affiliate').first().json.first_name }},\n\nWelcome to our affiliate program! Your unique referral code is: {{ $('Verify + Parse Affiliate').first().json.referral_code }}\n\nYour affiliate dashboard: {{ $env.NEXT_PUBLIC_APP_URL }}/portal\n\nQuestions? Reply to this email.\n\nBest regards,\nPartner Team"
+      },
+      "name": "Resend — Welcome EN Partner",
+      "type": "n8n-nodes-base.emailSend",
+      "position": [1050, 200],
+      "id": "resend-welcome-en"
+    }
+  ],
+  "connections": {
+    "Webhook — Affiliate Created": { "main": [[{ "node": "Verify + Parse Affiliate", "type": "main", "index": 0 }]] },
+    "Verify + Parse Affiliate": { "main": [[{ "node": "Russian or Global?", "type": "main", "index": 0 }]] },
+    "Russian or Global?": {
+      "main": [
+        [{ "node": "amoCRM — Create Партнер Contact", "type": "main", "index": 0 }],
+        [{ "node": "HubSpot — Create Partner Contact", "type": "main", "index": 0 }]
+      ]
+    },
+    "HubSpot — Create Partner Contact": { "main": [[{ "node": "Resend — Welcome EN Partner", "type": "main", "index": 0 }]] },
+    "amoCRM — Create Партнер Contact": { "main": [[{ "node": "Telegram — Welcome RU Partner", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

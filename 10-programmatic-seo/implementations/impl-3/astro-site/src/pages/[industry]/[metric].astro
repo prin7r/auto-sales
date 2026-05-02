@@ -1,0 +1,283 @@
+---
+// Dynamic route: /[industry]/[metric]/
+// Generates one page per industry × metric combination from PostgreSQL
+
+import { Client } from 'pg';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import BenchmarkTable from '../../components/BenchmarkTable.astro';
+import RelatedPages from '../../components/RelatedPages.astro';
+import SchemaMarkup from '../../components/SchemaMarkup.astro';
+
+// Types
+interface PageData {
+  id: number;
+  industry: string;
+  industry_label: string;
+  metric: string;
+  metric_label: string;
+  metric_unit: string;
+  avg_value: number;
+  percentile_25: number;
+  percentile_75: number;
+  percentile_90: number;
+  sample_size: number;
+  data_sources: string[];
+  benchmark_json: Record<string, unknown>;
+  ai_commentary: string;
+  seo_title: string;
+  seo_description: string;
+  slug_industry: string;
+  slug_metric: string;
+  last_updated: string;
+}
+
+interface RelatedPage {
+  slug_industry: string;
+  slug_metric: string;
+  metric_label: string;
+  avg_value: number;
+  metric_unit: string;
+}
+
+// getStaticPaths — called at build time to generate all pages
+export async function getStaticPaths() {
+  const client = new Client({ connectionString: import.meta.env.DATABASE_URL });
+
+  try {
+    await client.connect();
+
+    // Fetch all published pages
+    const result = await client.query<PageData>(`
+      SELECT
+        id, industry, industry_label, metric, metric_label, metric_unit,
+        avg_value::float, percentile_25::float, percentile_75::float, percentile_90::float,
+        sample_size, data_sources, benchmark_json, ai_commentary,
+        seo_title, seo_description, slug_industry, slug_metric,
+        to_char(last_updated, 'Month YYYY') as last_updated
+      FROM page_data
+      WHERE is_published = TRUE
+      ORDER BY industry, metric
+    `);
+
+    // For each page, also fetch related pages (same industry, different metric)
+    const paths = await Promise.all(
+      result.rows.map(async (row) => {
+        const relatedResult = await client.query<RelatedPage>(`
+          SELECT slug_industry, slug_metric, metric_label, avg_value::float, metric_unit
+          FROM page_data
+          WHERE industry = $1
+            AND metric != $2
+            AND is_published = TRUE
+          ORDER BY metric
+          LIMIT 5
+        `, [row.industry, row.metric]);
+
+        return {
+          params: {
+            industry: row.slug_industry,
+            metric: row.slug_metric,
+          },
+          props: {
+            pageData: row,
+            relatedPages: relatedResult.rows,
+          },
+        };
+      })
+    );
+
+    return paths;
+  } finally {
+    await client.end();
+  }
+}
+
+// Props from getStaticPaths
+const { pageData, relatedPages } = Astro.props as {
+  pageData: PageData;
+  relatedPages: RelatedPage[];
+};
+
+// Format value based on unit
+function formatValue(value: number, unit: string): string {
+  if (unit === 'USD') return `$${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  if (unit === '%') return `${value.toFixed(1)}%`;
+  if (unit === 'ratio') return `${value.toFixed(1)}:1`;
+  if (unit === 'days') return `${Math.round(value)} days`;
+  return value.toString();
+}
+
+const avgFormatted = formatValue(pageData.avg_value, pageData.metric_unit);
+const p25Formatted = formatValue(pageData.percentile_25, pageData.metric_unit);
+const p75Formatted = formatValue(pageData.percentile_75, pageData.metric_unit);
+const p90Formatted = pageData.percentile_90 ? formatValue(pageData.percentile_90, pageData.metric_unit) : null;
+
+// Build JSON-LD structured data
+const siteUrl = import.meta.env.SITE_URL || 'https://benchmarks.yourdomain.com';
+const pageUrl = `${siteUrl}/${pageData.slug_industry}/${pageData.slug_metric}/`;
+
+// BenchmarkStudy schema (Google rich results)
+const benchmarkStudySchema = {
+  "@context": "https://schema.org",
+  "@type": "Dataset",
+  "name": `${pageData.metric_label} Benchmark: ${pageData.industry_label} Industry`,
+  "description": pageData.seo_description,
+  "url": pageUrl,
+  "variableMeasured": pageData.metric_label,
+  "measurementTechnique": "Industry survey and report aggregation",
+  "temporalCoverage": "2025",
+  "size": `${pageData.sample_size} companies`,
+  "creator": {
+    "@type": "Organization",
+    "name": import.meta.env.SITE_NAME || "Marketing Analytics Benchmarks",
+    "url": siteUrl,
+  },
+};
+
+// Article schema
+const articleSchema = {
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": pageData.seo_title,
+  "description": pageData.seo_description,
+  "url": pageUrl,
+  "dateModified": new Date().toISOString().split('T')[0],
+  "author": {
+    "@type": "Organization",
+    "name": import.meta.env.SITE_NAME || "Marketing Analytics Benchmarks",
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": import.meta.env.SITE_NAME || "Marketing Analytics Benchmarks",
+    "url": siteUrl,
+  },
+};
+
+// FAQPage schema from metrics table (if available via benchmark_json)
+const faqSchema = pageData.benchmark_json?.faq ? {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": (pageData.benchmark_json.faq as Array<{q: string, a: string}>).map(item => ({
+    "@type": "Question",
+    "name": item.q,
+    "acceptedAnswer": {
+      "@type": "Answer",
+      "text": item.a,
+    },
+  })),
+} : null;
+
+const schemas = [benchmarkStudySchema, articleSchema, ...(faqSchema ? [faqSchema] : [])];
+---
+
+<BaseLayout
+  title={pageData.seo_title || `${pageData.metric_label}: ${pageData.industry_label} Benchmark 2025`}
+  description={pageData.seo_description}
+  canonicalUrl={pageUrl}
+  schema={schemas}
+>
+  <!-- Breadcrumb -->
+  <div class="bg-gray-50 border-b border-gray-200">
+    <div class="max-w-4xl mx-auto px-4 py-2 text-sm text-gray-500">
+      <a href="/" class="hover:text-blue-600">Benchmarks</a>
+      <span class="mx-2">›</span>
+      <a href={`/${pageData.slug_industry}/`} class="hover:text-blue-600">{pageData.industry_label}</a>
+      <span class="mx-2">›</span>
+      <span class="text-gray-900">{pageData.metric_label}</span>
+    </div>
+  </div>
+
+  <article class="max-w-4xl mx-auto px-4 py-10">
+    <!-- Hero Section -->
+    <header class="mb-10">
+      <div class="inline-flex items-center gap-2 text-xs font-medium text-blue-700 bg-blue-50 px-3 py-1 rounded-full mb-4">
+        <span>{pageData.industry_label}</span>
+      </div>
+      <h1 class="text-3xl md:text-4xl font-bold text-gray-900 mb-4 leading-tight">
+        {pageData.metric_label} in {pageData.industry_label}: {new Date().getFullYear()} Industry Benchmark
+      </h1>
+      <p class="text-lg text-gray-600 mb-6">
+        {pageData.seo_description}
+      </p>
+
+      <!-- Key Stat -->
+      <div class="bg-blue-600 text-white rounded-2xl p-6 flex items-center gap-6">
+        <div>
+          <div class="text-5xl font-bold">{avgFormatted}</div>
+          <div class="text-blue-200 mt-1 text-sm">Industry Average</div>
+        </div>
+        <div class="flex-1 grid grid-cols-3 gap-4 text-center border-l border-blue-400 pl-6">
+          <div>
+            <div class="text-2xl font-semibold">{p25Formatted}</div>
+            <div class="text-blue-200 text-xs mt-1">Bottom 25%</div>
+          </div>
+          <div>
+            <div class="text-2xl font-semibold">{avgFormatted}</div>
+            <div class="text-blue-200 text-xs mt-1">Median</div>
+          </div>
+          <div>
+            <div class="text-2xl font-semibold">{p75Formatted}</div>
+            <div class="text-blue-200 text-xs mt-1">Top 25%</div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Benchmark Table -->
+    <section class="mb-10">
+      <h2 class="text-xl font-bold text-gray-900 mb-4">
+        {pageData.metric_label} Benchmarks — {pageData.industry_label}
+      </h2>
+      <BenchmarkTable
+        avgValue={avgFormatted}
+        p25={p25Formatted}
+        p75={p75Formatted}
+        p90={p90Formatted}
+        sampleSize={pageData.sample_size}
+        unit={pageData.metric_unit}
+        lastUpdated={pageData.last_updated}
+      />
+    </section>
+
+    <!-- AI Analysis Commentary (generated at build time by Claude) -->
+    {pageData.ai_commentary && (
+      <section class="mb-10">
+        <h2 class="text-xl font-bold text-gray-900 mb-4">
+          What the Data Means for {pageData.industry_label} Companies
+        </h2>
+        <div class="prose prose-blue max-w-none text-gray-700 leading-relaxed">
+          {pageData.ai_commentary.split('\n\n').map((para: string) => (
+            <p class="mb-4">{para}</p>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <!-- Data Sources & Methodology -->
+    <section class="mb-10 bg-gray-50 rounded-xl p-6">
+      <h2 class="text-lg font-bold text-gray-900 mb-3">Data Sources & Methodology</h2>
+      <p class="text-sm text-gray-600 mb-3">
+        This benchmark is based on {pageData.sample_size?.toLocaleString()} data points from
+        {pageData.industry_label} companies. Data was aggregated from the following sources:
+      </p>
+      {pageData.data_sources && (
+        <ul class="text-sm text-gray-600 space-y-1 list-disc pl-5">
+          {pageData.data_sources.map((source: string) => (
+            <li>{source}</li>
+          ))}
+        </ul>
+      )}
+      <p class="text-xs text-gray-500 mt-4">
+        Last updated: {pageData.last_updated} |
+        Percentiles calculated from companies with complete reporting.
+      </p>
+    </section>
+
+    <!-- Related Benchmarks (same industry, other metrics) -->
+    {relatedPages.length > 0 && (
+      <RelatedPages
+        pages={relatedPages}
+        industryLabel={pageData.industry_label}
+      />
+    )}
+  </article>
+</BaseLayout>

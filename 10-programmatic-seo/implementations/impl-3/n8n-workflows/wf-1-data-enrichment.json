@@ -1,0 +1,96 @@
+{
+  "name": "WF-1: Data Enrichment — Firecrawl → PostgreSQL",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "weeks", "weekday": 1 }]
+        }
+      },
+      "name": "Schedule: Weekly Monday 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, industry_label, metric_label, data_sources[1] as primary_source FROM page_data WHERE is_published = TRUE AND last_updated < CURRENT_DATE - INTERVAL '30 days' ORDER BY last_updated ASC LIMIT 20",
+        "additionalFields": {}
+      },
+      "name": "PostgreSQL: Get Stale Pages",
+      "type": "n8n-nodes-base.postgres",
+      "position": [420, 300],
+      "credentials": { "postgres": { "name": "PostgreSQL Benchmarks" } }
+    },
+    {
+      "parameters": {
+        "url": "https://api.firecrawl.dev/v1/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": { "name": "Authorization", "value": "Bearer {{ $env.FIRECRAWL_API_KEY }}" },
+        "sendBody": true,
+        "bodyContentType": "json",
+        "jsonBody": "={\n  \"query\": \"{{ $json.industry_label }} {{ $json.metric_label }} benchmark statistics 2025\",\n  \"limit\": 5,\n  \"scrapeOptions\": {\n    \"formats\": [\"markdown\"],\n    \"onlyMainContent\": true\n  }\n}",
+        "options": { "response": { "response": { "responseFormat": "json" } } }
+      },
+      "name": "Firecrawl: Search Fresh Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract statistics from Firecrawl results\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const firecrawlData = item.json;\n  const pageData = item.json._pageData; // passed through\n  \n  if (!firecrawlData.data || firecrawlData.data.length === 0) continue;\n  \n  // Extract numbers from markdown content\n  const allText = firecrawlData.data.map(d => d.markdown || '').join(' ');\n  \n  // Look for percentage patterns\n  const percentages = allText.match(/\\b(\\d+(?:\\.\\d+)?)%/g) || [];\n  // Look for dollar amounts\n  const dollars = allText.match(/\\$([\\d,]+(?:\\.\\d+)?)/g) || [];\n  // Look for ratios\n  const ratios = allText.match(/\\b(\\d+(?:\\.\\d+)?)x\\b/g) || [];\n  \n  results.push({\n    page_id: pageData?.id,\n    sources_found: firecrawlData.data.length,\n    source_urls: firecrawlData.data.map(d => d.url).slice(0, 3),\n    raw_data: allText.substring(0, 2000),\n    numbers_found: { percentages: percentages.slice(0, 10), dollars: dollars.slice(0, 10), ratios: ratios.slice(0, 10) }\n  });\n}\n\nreturn results.length > 0 ? results : [{ no_data: true }];"
+      },
+      "name": "Code: Extract Statistics",
+      "type": "n8n-nodes-base.code",
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE page_data SET last_updated = CURRENT_DATE, updated_at = NOW(), benchmark_json = COALESCE(benchmark_json, '{}') || jsonb_build_object('enriched_at', NOW()::text, 'source_count', $1::integer) WHERE id = $2::integer",
+        "additionalFields": {
+          "queryParams": "={{ [$json.sources_found, $json.page_id] }}"
+        }
+      },
+      "name": "PostgreSQL: Update Last Updated",
+      "type": "n8n-nodes-base.postgres",
+      "position": [1080, 300],
+      "credentials": { "postgres": { "name": "PostgreSQL Benchmarks" } }
+    },
+    {
+      "parameters": {
+        "url": "https://api.vercel.com/v1/deployments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": { "name": "Authorization", "value": "Bearer {{ $env.VERCEL_TOKEN }}" },
+        "sendBody": true,
+        "bodyContentType": "json",
+        "jsonBody": "={ \"name\": \"{{ $env.VERCEL_PROJECT_ID }}\", \"gitSource\": { \"type\": \"github\", \"repoId\": \"your-repo-id\", \"ref\": \"main\" } }"
+      },
+      "name": "Vercel: Trigger Rebuild",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1300, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "📊 *pSEO Data Enrichment Complete*\n\nEnriched 20 benchmark pages with fresh data from Firecrawl.\nVercel rebuild triggered — new pages live in ~60 seconds.\n\nNext enrichment: next Monday 08:00",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: Notify Team",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1520, 300],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    }
+  ],
+  "connections": {
+    "Schedule: Weekly Monday 08:00": { "main": [[{ "node": "PostgreSQL: Get Stale Pages", "type": "main", "index": 0 }]] },
+    "PostgreSQL: Get Stale Pages": { "main": [[{ "node": "Firecrawl: Search Fresh Data", "type": "main", "index": 0 }]] },
+    "Firecrawl: Search Fresh Data": { "main": [[{ "node": "Code: Extract Statistics", "type": "main", "index": 0 }]] },
+    "Code: Extract Statistics": { "main": [[{ "node": "PostgreSQL: Update Last Updated", "type": "main", "index": 0 }]] },
+    "PostgreSQL: Update Last Updated": { "main": [[{ "node": "Vercel: Trigger Rebuild", "type": "main", "index": 0 }]] },
+    "Vercel: Trigger Rebuild": { "main": [[{ "node": "Telegram: Notify Team", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

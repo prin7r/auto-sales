@@ -1,0 +1,47 @@
+{
+  "name": "WF-4: Weekly SE Ranking Report → Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "cron-weekly-rank",
+      "name": "Monday 07:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "command": "python3 /app/scripts/se_ranking_reporter.py 2>&1"
+      },
+      "id": "run-rank-reporter",
+      "name": "Run SE Ranking Reporter",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [240, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = $input.item.json.stdout || '';\nlet stats = {};\ntry {\n  const jsonMatch = output.match(/\\{[\\s\\S]*\\}/);\n  if (jsonMatch) stats = JSON.parse(jsonMatch[0]);\n} catch(e) {}\nreturn [{ json: { ...stats, success: !output.includes('ERROR'), output }}];"
+      },
+      "id": "parse-rank-output",
+      "name": "Parse Rank Report Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 200]
+    }
+  ],
+  "connections": {
+    "Monday 07:00 UTC": {"main": [[{"node": "Run SE Ranking Reporter", "type": "main", "index": 0}]]},
+    "Run SE Ranking Reporter": {"main": [[{"node": "Parse Rank Report Output", "type": "main", "index": 0}]]}
+  },
+  "notes": "SE Ranking Reporter sends Telegram digest directly from Python. This workflow just runs it on schedule."
+}

@@ -1,0 +1,54 @@
+{
+  "name": "02 - Reply Webhook (HeyReach → Claude Handler)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "heyreach-reply",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-heyreach",
+      "name": "Webhook: HeyReach Reply",
+      "type": "n8n-nodes-base.webhook",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://api:3001/webhooks/heyreach",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-HeyReach-Signature", "value": "={{ $json.headers['x-heyreach-signature'] || '' }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "bodyContentType": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "id": "forward-to-agent",
+      "name": "Forward to Claude Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}"
+      },
+      "id": "respond-ok",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Webhook: HeyReach Reply": { "main": [[{ "node": "Forward to Claude Agent", "type": "main", "index": 0 }]] },
+    "Forward to Claude Agent": { "main": [[{ "node": "Respond 200 OK", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["reply-handler", "claude-agent", "heyreach"]
+}

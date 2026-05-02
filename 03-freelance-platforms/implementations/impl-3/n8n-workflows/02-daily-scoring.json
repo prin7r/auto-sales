@@ -1,0 +1,57 @@
+{
+  "name": "02 - Daily Scoring + Research + Telegram Digest (8 AM)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-6"
+            }
+          ]
+        }
+      },
+      "id": "cron-8am",
+      "name": "Cron: 8 AM Mon-Sat",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://api:3002/webhooks/n8n/run-digest",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-N8N-Secret", "value": "={{ $env.N8N_WEBHOOK_SECRET }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        }
+      },
+      "id": "trigger-digest",
+      "name": "Trigger Daily Digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.telegram.org/bot{{ $env.TELEGRAM_BOT_TOKEN }}/sendMessage",
+        "method": "POST",
+        "sendBody": true,
+        "body": "={\n  \"chat_id\": \"{{ $env.TELEGRAM_OPS_CHAT_ID }}\",\n  \"text\": \"⏰ Daily digest pipeline started at {{ $now.format('HH:mm') }}\"\n}"
+      },
+      "id": "telegram-start",
+      "name": "Telegram: Digest Started",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Cron: 8 AM Mon-Sat": { "main": [[{ "node": "Trigger Daily Digest", "type": "main", "index": 0 }]] },
+    "Trigger Daily Digest": { "main": [[{ "node": "Telegram: Digest Started", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["digest", "scoring", "daily"]
+}

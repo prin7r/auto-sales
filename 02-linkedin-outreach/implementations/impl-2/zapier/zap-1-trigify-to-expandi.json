@@ -1,0 +1,73 @@
+{
+  "title": "Zap 1: Trigify Signal → Expandi Campaign",
+  "description": "Fires when Trigify detects a job change or post engagement. Routes lead to the correct Expandi campaign based on signal type.",
+  "trigger": {
+    "app": "Webhooks by Zapier",
+    "event": "Catch Hook",
+    "note": "Copy the webhook URL from Zapier and paste into Trigify signal output config"
+  },
+  "steps": [
+    {
+      "step": 1,
+      "app": "Filter by Zapier",
+      "action": "Only continue if",
+      "conditions": [
+        {
+          "field": "company_size",
+          "operator": "greater than",
+          "value": "50",
+          "note": "Skip companies under 50 employees"
+        },
+        {
+          "field": "linkedin_url",
+          "operator": "exists",
+          "note": "Must have LinkedIn URL to add to Expandi"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "app": "Formatter by Zapier",
+      "action": "Utilities → Lookup Table",
+      "input": "{{signal_type}}",
+      "lookup_table": {
+        "job_change": "EXPANDI_CAMPAIGN_B_ID",
+        "post_engagement": "EXPANDI_CAMPAIGN_C_ID",
+        "hiring_intent": "EXPANDI_CAMPAIGN_A_ID"
+      },
+      "output_name": "campaign_id"
+    },
+    {
+      "step": 3,
+      "app": "Webhooks by Zapier",
+      "action": "POST",
+      "url": "https://api.expandi.io/api/v1/campaigns/{{campaign_id}}/prospects",
+      "headers": {
+        "Authorization": "Bearer {{EXPANDI_API_KEY}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "linkedin_url": "{{linkedin_url}}",
+        "first_name": "{{first_name}}",
+        "last_name": "{{last_name}}",
+        "company_name": "{{company_name}}",
+        "title": "{{title}}",
+        "custom_fields": {
+          "signal_type": "{{signal_type}}",
+          "signal_date": "{{signal_date}}",
+          "previous_company": "{{previous_company}}"
+        }
+      },
+      "error_handling": "continue",
+      "note": "Adds prospect to the correct Expandi campaign"
+    },
+    {
+      "step": 4,
+      "app": "Telegram",
+      "action": "Send Message",
+      "chat_id": "{{TELEGRAM_CHAT_ID}}",
+      "message": "📍 New {{signal_type}} signal: {{first_name}} {{last_name}} → {{title}} at {{company_name}} added to Expandi campaign",
+      "note": "Optional notification — can disable to reduce noise"
+    }
+  ]
+}

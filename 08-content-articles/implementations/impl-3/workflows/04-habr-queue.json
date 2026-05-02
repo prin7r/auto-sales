@@ -1,0 +1,100 @@
+{
+  "name": "04 - Habr/VC.ru Manual Queue Reminder",
+  "description": "Twice-weekly reminder to editor: check Airtable Habr/VC.ru queue and post manually.",
+  "nodes": [
+    {
+      "id": "habr-reminder-cron",
+      "name": "Tue + Thu 11am Moscow",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {"mode": "everyWeek", "hour": 8, "minute": 0, "weekday": 2},
+            {"mode": "everyWeek", "hour": 8, "minute": 0, "weekday": 4}
+          ]
+        }
+      }
+    },
+    {
+      "id": "check-queue-count",
+      "name": "Check Queue Count in DB",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [460, 300],
+      "parameters": {
+        "command": "docker exec content-repurpose-postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -t -c \"SELECT COUNT(*) FROM manual_posting_queue WHERE status='ready' AND reminder_sent=FALSE\" | python3 -c \"import sys; print(sys.stdin.read().strip())\""
+      }
+    },
+    {
+      "id": "check-if-any-pending",
+      "name": "Any Items in Queue?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 300],
+      "parameters": {
+        "conditions": {
+          "number": [{"value1": "={{parseInt($json.stdout || '0')}}", "operation": "larger", "value2": 0}]
+        }
+      }
+    },
+    {
+      "id": "get-queue-items",
+      "name": "Get Queue Items",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [900, 200],
+      "parameters": {
+        "command": "docker exec content-repurpose-postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -t -c \"SELECT mpq.id, sa.title, mpq.platform FROM manual_posting_queue mpq JOIN source_articles sa ON mpq.source_article_id=sa.id WHERE mpq.status='ready' ORDER BY mpq.created_at LIMIT 5\" | python3 -c \"import sys,json; rows=[l.strip().split('|') for l in sys.stdin if l.strip()]; print(json.dumps([{'id':r[0].strip(),'title':r[1].strip(),'platform':r[2].strip()} for r in rows if len(r)==3]))\""
+      }
+    },
+    {
+      "id": "build-reminder",
+      "name": "Build Reminder Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 200],
+      "parameters": {
+        "jsCode": "const items = JSON.parse($input.first().json.stdout || '[]');\nconst itemsList = items.map(i => `• ${i.platform.toUpperCase()}: ${i.title} (ID: ${i.id})`).join('\\n');\nconst msg = [\n  '✍️ *Habr / VC.ru Posting Queue*',\n  '',\n  `${items.length} article(s) ready to post:`,\n  '',\n  itemsList,\n  '',\n  '📋 Open Airtable → Habr/VC.ru Queue for full content.',\n  'Est. time: 15 min per article.',\n  '',\n  'After posting: mark as Posted + add URL in Airtable.'\n].join('\\n');\nreturn [{json: {message: msg}}];"
+      }
+    },
+    {
+      "id": "send-reminder",
+      "name": "Send Reminder to Editor",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1340, 200],
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_EDITOR_CHAT_ID}}",
+        "text": "={{$json.message}}",
+        "additionalFields": {"parse_mode": "Markdown"}
+      }
+    },
+    {
+      "id": "mark-reminders-sent",
+      "name": "Mark Reminders Sent in DB",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1560, 200],
+      "parameters": {
+        "command": "docker exec content-repurpose-postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -c \"UPDATE manual_posting_queue SET reminder_sent=TRUE WHERE status='ready' AND reminder_sent=FALSE\""
+      }
+    }
+  ],
+  "connections": {
+    "Tue + Thu 11am Moscow": {"main": [[{"node": "Check Queue Count in DB"}]]},
+    "Check Queue Count in DB": {"main": [[{"node": "Any Items in Queue?"}]]},
+    "Any Items in Queue?": {
+      "main": [
+        [{"node": "Get Queue Items"}],
+        []
+      ]
+    },
+    "Get Queue Items": {"main": [[{"node": "Build Reminder Message"}]]},
+    "Build Reminder Message": {"main": [[{"node": "Send Reminder to Editor"}]]},
+    "Send Reminder to Editor": {"main": [[{"node": "Mark Reminders Sent in DB"}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "tags": ["repurposing", "habr", "vcru", "manual-queue"]
+}

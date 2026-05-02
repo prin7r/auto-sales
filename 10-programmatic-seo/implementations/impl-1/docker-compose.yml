@@ -1,0 +1,60 @@
+version: "3.8"
+
+services:
+  # n8n — workflow orchestrator for content pipeline + indexing
+  n8n:
+    image: n8nio/n8n:latest
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://${N8N_HOST:-localhost}:5678/
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD}
+      - N8N_LOG_LEVEL=info
+      # Pass through API keys needed by n8n workflows
+      - GIGACHAT_CLIENT_ID=${GIGACHAT_CLIENT_ID}
+      - GIGACHAT_CLIENT_SECRET=${GIGACHAT_CLIENT_SECRET}
+      - GIGACHAT_API_URL=${GIGACHAT_API_URL}
+      - GIGACHAT_MODEL=${GIGACHAT_MODEL:-GigaChat-Pro}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - CLAUDE_MODEL=${CLAUDE_MODEL:-claude-sonnet-4-6}
+      - YANDEX_INDEXNOW_API_KEY=${YANDEX_INDEXNOW_API_KEY}
+      - YANDEX_INDEXNOW_HOST=${YANDEX_INDEXNOW_HOST}
+      - SITE_DOMAIN=${SITE_DOMAIN}
+      - YANDEX_OAUTH_TOKEN=${YANDEX_OAUTH_TOKEN}
+      - YANDEX_WEBMASTER_USER_ID=${YANDEX_WEBMASTER_USER_ID}
+      - YANDEX_WEBMASTER_HOST_ID=${YANDEX_WEBMASTER_HOST_ID}
+      - YANDEX_METRICA_TOKEN=${YANDEX_METRICA_TOKEN}
+      - YANDEX_METRICA_COUNTER_ID=${YANDEX_METRICA_COUNTER_ID}
+      - NETLIFY_AUTH_TOKEN=${NETLIFY_AUTH_TOKEN}
+      - NETLIFY_DEPLOY_HOOK_URL=${NETLIFY_DEPLOY_HOOK_URL}
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - GITHUB_REPO_OWNER=${GITHUB_REPO_OWNER}
+      - GITHUB_REPO_NAME=${GITHUB_REPO_NAME}
+      - GITHUB_BRANCH=${GITHUB_BRANCH:-main}
+      - MIN_WORD_COUNT=${MIN_WORD_COUNT:-500}
+      - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n-workflows:/workflows:ro
+
+  # Hugo builder — for local development and preview
+  hugo:
+    image: klakegg/hugo:ext-alpine
+    command: server --bind 0.0.0.0 --port 1313 --disableFastRender
+    ports:
+      - "1313:1313"
+    volumes:
+      - ./hugo-site:/src
+    working_dir: /src
+
+volumes:
+  n8n_data:
+    driver: local

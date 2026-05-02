@@ -1,0 +1,109 @@
+{
+  "name": "WF-3: Yandex Webmaster Indexing Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "weeks", "weekday": 3 }]
+        }
+      },
+      "name": "Schedule: Weekly Wednesday",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.webmaster.yandex.net/v4/user/{{ $env.YANDEX_USER_ID }}/hosts/{{ $env.YANDEX_HOST_ID }}/indexing/samples",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": { "name": "Authorization", "value": "OAuth {{ $env.YANDEX_OAUTH_TOKEN }}" },
+        "queryParameters": {
+          "parameters": [
+            { "name": "limit", "value": "100" },
+            { "name": "indexing_status", "value": "INDEXED" }
+          ]
+        }
+      },
+      "name": "Yandex Webmaster: Get Indexed URLs",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 260]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.webmaster.yandex.net/v4/user/{{ $env.YANDEX_USER_ID }}/hosts/{{ $env.YANDEX_HOST_ID }}/indexing/samples",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "httpHeaderAuth": { "name": "Authorization", "value": "OAuth {{ $env.YANDEX_OAUTH_TOKEN }}" },
+        "queryParameters": {
+          "parameters": [
+            { "name": "limit", "value": "100" },
+            { "name": "indexing_status", "value": "NOT_INDEXED" }
+          ]
+        }
+      },
+      "name": "Yandex Webmaster: Get Not Indexed",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [420, 420]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calculate Yandex indexing rate\nconst indexed = $('Yandex Webmaster: Get Indexed URLs').first().json;\nconst notIndexed = $('Yandex Webmaster: Get Not Indexed').first().json;\n\nconst indexedCount = indexed.count || (indexed.samples ? indexed.samples.length : 0);\nconst notIndexedCount = notIndexed.count || (notIndexed.samples ? notIndexed.samples.length : 0);\nconst total = indexedCount + notIndexedCount;\nconst rate = total > 0 ? (indexedCount / total * 100).toFixed(1) : 0;\n\nconst status = parseFloat(rate) >= 70 ? 'HEALTHY'\n  : parseFloat(rate) >= 50 ? 'NORMAL'\n  : 'ALERT';\n\nreturn [{\n  yandex_indexed: indexedCount,\n  yandex_not_indexed: notIndexedCount,\n  yandex_total_sampled: total,\n  yandex_index_rate: parseFloat(rate),\n  status: status,\n  is_alert: parseFloat(rate) < 50\n}];"
+      },
+      "name": "Code: Calculate Yandex Rate",
+      "type": "n8n-nodes-base.code",
+      "position": [640, 340]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json.is_alert }}", "value2": true }]
+        }
+      },
+      "name": "IF: Yandex Alert?",
+      "type": "n8n-nodes-base.if",
+      "position": [860, 340]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "🚨 *pSEO Yandex ALERT — Low Indexing*\n\nYandex indexed: {{ $json.yandex_indexed }}/{{ $json.yandex_total_sampled }} sampled\nIndex rate: {{ $json.yandex_index_rate }}%\nStatus: ⚠️ BELOW 50% THRESHOLD\n\n*Actions needed:*\n• Check Yandex Webmaster for errors\n• Verify robots.txt allows Yandex bot\n• Check for duplicate content warnings\n• Review page quality scores in Yandex WM",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: Yandex Alert",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1080, 200],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID }}",
+        "text": "✅ *pSEO Yandex Weekly Report*\n\nIndexed: {{ $json.yandex_indexed }}/{{ $json.yandex_total_sampled }} sampled\nIndex rate: {{ $json.yandex_index_rate }}%\nStatus: {{ $json.status === 'HEALTHY' ? '🟢 HEALTHY (>70%)' : '🟡 NORMAL (50-70%)' }}\n\nYandex indexing is on track.",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Telegram: Yandex Normal",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1080, 480],
+      "credentials": { "telegramApi": { "name": "Telegram Bot" } }
+    }
+  ],
+  "connections": {
+    "Schedule: Weekly Wednesday": {
+      "main": [
+        [
+          { "node": "Yandex Webmaster: Get Indexed URLs", "type": "main", "index": 0 },
+          { "node": "Yandex Webmaster: Get Not Indexed", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Yandex Webmaster: Get Indexed URLs": { "main": [[{ "node": "Code: Calculate Yandex Rate", "type": "main", "index": 0 }]] },
+    "Yandex Webmaster: Get Not Indexed": { "main": [[{ "node": "Code: Calculate Yandex Rate", "type": "main", "index": 0 }]] },
+    "Code: Calculate Yandex Rate": { "main": [[{ "node": "IF: Yandex Alert?", "type": "main", "index": 0 }]] },
+    "IF: Yandex Alert?": {
+      "main": [
+        [{ "node": "Telegram: Yandex Alert", "type": "main", "index": 0 }],
+        [{ "node": "Telegram: Yandex Normal", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

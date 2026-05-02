@@ -1,0 +1,37 @@
+PLATFORM FORMATTING INSTRUCTIONS
+
+Generate platform-specific content that is natively formatted for each channel.
+Each format must feel written for that platform, not copy-pasted from the article.
+
+LINKEDIN POST (1,100-1,300 chars):
+- Line 1: Hook with a specific number or counterintuitive claim. No "I" opener.
+- Break into single sentences or very short paragraphs (2 lines max before a line break)
+- Include 3-5 numbered insights pulled from the article
+- End with 1 open-ended question that invites comments
+- 2-3 relevant hashtags maximum, at the very end
+- Do NOT start with "Excited to share..." or "Great news..."
+
+TWITTER/X THREAD (10 tweets, 240-270 chars each):
+- Tweet 1 (hook): Most surprising stat. Promise the thread delivers something valuable.
+- Tweets 2-8: One insight per tweet. Short. Punchy. Each must standalone.
+- Tweet 9: The action items in list form
+- Tweet 10: Summary + "Full article: [ARTICLE_URL]" + 1-2 hashtags
+- Number format: "1/ Hook here" through "10/ Summary"
+
+NEWSLETTER DIGEST:
+- Subject line: 40-60 chars. Curiosity gap or specific number. No emojis.
+- Preview text: 80-100 chars. Extend the subject's promise.
+- Body: Intro sentence (why this matters to subscriber) + 3-4 bullet key takeaways + one quoted pull quote + "Read full article" CTA
+- Tone: More personal than LinkedIn. Like a smart colleague sharing a link.
+
+TELEGRAM TEASER (150-220 chars):
+- One striking fact or insight
+- No hashtags
+- Ends with article link placeholder [LINK]
+- Emoji optional (1 max, only if it adds meaning)
+
+HABR/VC.RU BRIEF:
+- This is guidance for a human who will post manually
+- Include: recommended section/category, 3-5 tags, a note on which angle to emphasize for the specific platform's audience
+- Habr: more technical framing, tool names, implementation details
+- VC.ru: more business/growth framing, ROI, founder/manager perspective

@@ -1,0 +1,22 @@
+# English trigger keywords — 15 phrases
+# Lines starting with # are comments. One phrase per line.
+# Tier 1 (highest intent — hiring decision maker for analytics budget)
+Marketing Analytics Manager
+Head of Marketing Operations
+VP Marketing Analytics
+Chief Marketing Officer
+Director of Marketing Analytics
+Marketing Data Manager
+
+# Tier 2 (high intent — analytics build-out signals)
+Marketing Operations Manager
+Growth Analytics Lead
+Business Intelligence Manager
+Marketing Insights Manager
+Data-Driven Marketing Lead
+
+# Tier 3 (supporting signal — analytics stack expansion)
+Marketing Technology Manager
+MarTech Analyst
+Marketing Automation Specialist
+Analytics Engineer Marketing

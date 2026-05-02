@@ -1,0 +1,76 @@
+{
+  "name": "WF-4: pSEO Rank Tracker (Weekly)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 12 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "cron-weekly",
+      "name": "Monday 12:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "url": "https://api.dataforseo.com/v3/serp/google/organic/live/advanced",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "=[{\"keyword\": \"marketing analytics ROI benchmark\", \"location_code\": 2840, \"language_code\": \"en\", \"device\": \"desktop\", \"os\": \"windows\"}]"
+      },
+      "id": "dfs-rank-check",
+      "name": "DataForSEO SERP Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [240, 200],
+      "credentials": {
+        "httpBasicAuth": {
+          "name": "DataForSEO Auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract our domain positions from SERP results\nconst domain = $env.WP_SITE_URL?.replace('https://', '').replace('http://', '') || '';\nconst tasks = $input.item.json?.tasks || [];\nconst positions = [];\n\nfor (const task of tasks) {\n  const keyword = task?.data?.keyword || '';\n  const results = task?.result?.[0]?.items || [];\n  for (const item of results) {\n    if (item.domain === domain || item.url?.includes(domain)) {\n      positions.push({ keyword, position: item.rank_absolute, url: item.url });\n    }\n  }\n}\n\nconst topMovers = positions.sort((a, b) => a.position - b.position).slice(0, 10);\nreturn [{ json: { positions, topMovers, domain, timestamp: new Date().toISOString() }}];"
+      },
+      "id": "parse-positions",
+      "name": "Parse Rank Positions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=📈 *pSEO Weekly Rank Report*\nTracked positions: {{ $json.positions.length }}\n\nTop positions:\n{{ $json.topMovers.map(p => `• ${p.keyword}: #${p.position}`).join('\\n') }}\n\n_{{ $json.timestamp }}_"
+            }
+          ]
+        }
+      },
+      "id": "slack-rank-report",
+      "name": "Slack: Weekly Rank Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [680, 200]
+    }
+  ],
+  "connections": {
+    "Monday 12:00 UTC": {"main": [[{"node": "DataForSEO SERP Check", "type": "main", "index": 0}]]},
+    "DataForSEO SERP Check": {"main": [[{"node": "Parse Rank Positions", "type": "main", "index": 0}]]},
+    "Parse Rank Positions": {"main": [[{"node": "Slack: Weekly Rank Report", "type": "main", "index": 0}]]}
+  }
+}

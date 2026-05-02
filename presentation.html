@@ -1,0 +1,1996 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1280">
+<title>Auto Sales · 12 каналов автоматизации B2B-продаж</title>
+<style>
+:root {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --text: #1a1a2e;
+  --text-soft: #555;
+  --accent: #2a6fdb;
+  --accent-light: #e8f0ff;
+  --accent-2: #0b8f6a;
+  --accent-2-light: #e5f5ef;
+  --accent-warn: #d97706;
+  --accent-warn-light: #fef3c7;
+  --accent-danger: #c23b3b;
+  --accent-danger-light: #fde8e8;
+  --muted: #999;
+  --border: #e4e4e7;
+  --border-light: #f0f0f5;
+  --tag-bg: #e8f0ff;
+  --tag-text: #2a6fdb;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-snap-type:y proximity;scroll-behavior:smooth;scroll-padding-top:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#f5f5f7;color:var(--text);-webkit-font-smoothing:antialiased;margin:0;overflow-x:hidden}
+.deck{position:relative}
+/* 4:3 aspect ratio — taller slides, more content */
+.slide{position:relative;width:100vw;aspect-ratio:4/3;scroll-snap-align:start;padding:44px 56px;display:flex;flex-direction:column;gap:0;overflow:hidden;background:var(--bg)}
+.slide + .slide{border-top:1px solid var(--border)}
+
+h1{font-size:46px;font-weight:800;line-height:1.10;letter-spacing:-0.03em;color:var(--text)}
+h2{font-size:30px;font-weight:700;line-height:1.18;letter-spacing:-0.02em;color:var(--text)}
+h3{font-size:16px;font-weight:700;line-height:1.3;color:var(--text)}
+p,li{font-size:15px;line-height:1.6;color:var(--text-soft)}
+.lead{font-size:18px;line-height:1.6;color:var(--text-soft);max-width:820px}
+.desc{font-size:13px;line-height:1.55;color:var(--text-soft)}
+.desc-lg{font-size:14.5px;line-height:1.6;color:var(--text-soft)}
+.desc-xs{font-size:12px;line-height:1.5;color:var(--text-soft)}
+.desc-body{font-size:13.5px;line-height:1.65;color:var(--text-soft)}
+strong{color:var(--text);font-weight:600}
+code{font-family:'SF Mono',Menlo,Consolas,monospace;font-size:12px;background:var(--border-light);padding:1px 5px;border-radius:4px;color:var(--text)}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;transition:box-shadow .2s}
+.card-sm{padding:14px}
+.card-xs{padding:10px 12px}
+.card-accent{border-left:3px solid var(--accent)}
+.card-accent-2{border-left:3px solid var(--accent-2)}
+.card-warn{border-left:3px solid var(--accent-warn);background:#fffbf3}
+.card-danger{border-left:3px solid var(--accent-danger);background:#fef6f6}
+.card-muted{background:#fafafc}
+.card-inner{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:9px 12px}
+
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:10.5px;font-weight:600;letter-spacing:0.05em;width:fit-content;background:var(--tag-bg);color:var(--tag-text);text-transform:uppercase}
+.chip-2{background:var(--accent-2-light);color:var(--accent-2)}
+.chip-warn{background:var(--accent-warn-light);color:var(--accent-warn)}
+.chip-danger{background:var(--accent-danger-light);color:var(--accent-danger)}
+
+.stat{font-size:34px;font-weight:800;color:var(--accent);letter-spacing:-0.02em;line-height:1}
+.stat-sm{font-size:24px;font-weight:800;color:var(--accent);letter-spacing:-0.02em}
+.stat-2{color:var(--accent-2)}
+.stat-label{font-size:12px;color:var(--muted);margin-top:4px}
+
+table{width:100%;border-collapse:collapse}
+th{text-align:left;padding:8px 10px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border-bottom:2px solid var(--border)}
+td{padding:8px 10px;font-size:13.5px;color:var(--text);border-bottom:1px solid var(--border-light);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td.num{font-variant-numeric:tabular-nums;font-weight:600}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.grid-4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px}
+
+.mt-4{margin-top:4px}.mt-8{margin-top:8px}.mt-12{margin-top:12px}.mt-16{margin-top:16px}.mt-20{margin-top:20px}
+.mb-4{margin-bottom:4px}.mb-6{margin-bottom:6px}.mb-8{margin-bottom:8px}.mb-10{margin-bottom:10px}.mb-12{margin-bottom:12px}.mb-14{margin-bottom:14px}.mb-16{margin-bottom:16px}.mb-20{margin-bottom:20px}
+
+.tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:10.5px;font-weight:600;background:var(--tag-bg);color:var(--tag-text)}
+.tag-2{background:var(--accent-2-light);color:var(--accent-2)}
+.tag-warn{background:var(--accent-warn-light);color:var(--accent-warn)}
+.tag-danger{background:var(--accent-danger-light);color:var(--accent-danger)}
+.tag-muted{background:var(--border-light);color:var(--muted)}
+
+.hero-line{height:1px;background:var(--border);position:absolute;bottom:0;left:0;right:0}
+
+.bullet{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;line-height:1.55;color:var(--text-soft);margin-bottom:4px}
+.bullet::before{content:"•";color:var(--accent);font-weight:700;flex-shrink:0;line-height:1.3}
+.bullet-2::before{color:var(--accent-2)}
+.bullet-warn::before{color:var(--accent-warn)}
+.bullet-danger::before{color:var(--accent-danger)}
+
+.priority-1{background:var(--accent-light);color:var(--accent)}
+.priority-2{background:var(--accent-2-light);color:var(--accent-2)}
+.priority-3{background:#fef3c7;color:#92400e}
+
+.tool-chip{display:inline-block;padding:2px 7px;border-radius:5px;font-size:10.5px;background:var(--border-light);color:var(--text);margin:1px 2px 1px 0;font-weight:500;white-space:nowrap}
+
+.row-ch{display:grid;grid-template-columns:28px 1.5fr 1.6fr 85px 70px;gap:10px;padding:7px 10px;border-bottom:1px solid var(--border-light);align-items:center;font-size:12.5px}
+.row-ch:last-child{border-bottom:none}
+.row-ch .num{color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
+.row-ch .nm{font-weight:600;color:var(--text);font-size:13px}
+
+.impl-card{padding:16px;display:flex;flex-direction:column;gap:10px}
+.impl-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.impl-name{font-size:14.5px;font-weight:700;color:var(--text);line-height:1.3}
+.impl-cost{font-size:11.5px;font-weight:700;color:var(--accent);white-space:nowrap}
+.impl-cost-2{color:var(--accent-2)}
+.impl-body{font-size:12.5px;line-height:1.6;color:var(--text-soft)}
+.impl-tools{display:flex;flex-wrap:wrap;gap:3px}
+.impl-gaps{background:#fffbf3;border:1px solid #fde68a;border-radius:7px;padding:8px 10px}
+.impl-gaps-title{font-size:10.5px;font-weight:700;color:var(--accent-warn);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+.impl-gaps-list{font-size:11.5px;line-height:1.5;color:var(--text-soft)}
+.impl-gaps-list span{display:block;padding-left:9px;position:relative;margin-bottom:2px}
+.impl-gaps-list span::before{content:"·";position:absolute;left:0;color:var(--accent-warn);font-weight:700}
+
+.impl-bottom-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.impl-costs{background:#f0f7ff;border:1px solid #cfe0f8;border-radius:7px;padding:8px 10px}
+.impl-costs-title{font-size:10.5px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+.impl-costs-list{font-size:11px;line-height:1.5;color:var(--text-soft)}
+.impl-costs-list span{display:block;padding-left:10px;position:relative;margin-bottom:2px}
+.impl-costs-list span::before{content:"·";position:absolute;left:0;color:var(--accent);font-weight:700}
+.ease-easy{color:var(--accent-2);font-weight:700}
+.ease-med{color:var(--accent-warn);font-weight:700}
+.ease-hard{color:var(--accent-danger);font-weight:700}
+
+.verdict{background:#f0f7ff;border:1px solid #cfe0f8;border-radius:10px;padding:12px 16px;margin-top:10px}
+.verdict-title{font-size:11px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+.verdict-body{font-size:13px;line-height:1.55;color:var(--text)}
+
+.slide-counter{position:fixed;bottom:14px;right:20px;font-size:12px;color:var(--muted);z-index:999;font-variant-numeric:tabular-nums;background:var(--surface);padding:4px 10px;border-radius:999px;border:1px solid var(--border)}
+
+.arrow-down{text-align:center;color:var(--muted);font-size:14px;padding:4px 0}
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+<!-- 1. HERO -->
+<div class="slide" data-layout="hero" style="justify-content:center">
+  <div style="max-width:920px;">
+    <div class="chip mb-16">Auto Sales · 2026-04-16</div>
+    <h1 style="margin-bottom:20px;">12 каналов автоматизации<br/>B2B маркетинговых продаж</h1>
+    <p class="lead" style="margin-bottom:28px;">Полностью автоматизированная воронка для компании, продающей маркетинговую аналитику и консалтинг. Дву-рыночная: Россия — первый приоритет, глобальный рынок — второй.</p>
+    <div class="grid-4" style="max-width:780px;gap:14px">
+      <div class="card card-sm"><div class="stat-sm">12</div><div class="stat-label">каналов</div></div>
+      <div class="card card-sm"><div class="stat-sm">36</div><div class="stat-label">имплементаций</div></div>
+      <div class="card card-sm"><div class="stat-sm">1 900+</div><div class="stat-label">единиц research</div></div>
+      <div class="card card-sm"><div class="stat-sm">213</div><div class="stat-label">фиксов после QA</div></div>
+    </div>
+    <p class="desc mt-20" style="max-width:780px">По каждому каналу — 3 альтернативные реализации, сравнение, и явный список пробелов до production-запуска.</p>
+  </div>
+  <div class="hero-line"></div>
+</div>
+
+<!-- 2. БИЗНЕС — О ЧЁМ ЭТО -->
+<div class="slide" data-layout="business" style="justify-content:center">
+  <div class="chip mb-10">О бизнесе</div>
+  <h2 style="margin-bottom:8px">Что продаём и почему нужна автоматизация</h2>
+  <p class="desc-lg mb-16">Короткая контекстная вводная: какую боль клиента закрываем, как устроена услуга и почему sales нужно поставить «на рельсы».</p>
+  <div class="grid-2" style="gap:14px;margin-bottom:14px">
+    <div class="card card-danger" style="padding:18px">
+      <div class="chip chip-danger mb-8">Боль клиента</div>
+      <h3 class="mb-8">Маркетинговый бюджет горит вслепую</h3>
+      <div class="desc-body">B2B-компании тратят 500k-10M₽/мес на маркетинг и не могут объяснить, что именно работает. CMO на каждом квартале отвечает CEO-у на вопрос «зачем мы это делаем». Маркетологи тонут в данных из 20 разных систем — CRM, Я.Метрика, GA4, рекламные кабинеты, email-сервисы, колл-трекинг — и не могут свести всё в единый дашборд. Атрибуция сломана: невозможно понять, какой канал реально приводит платящих клиентов.</div>
+    </div>
+    <div class="card card-accent-2" style="padding:18px">
+      <div class="chip chip-2 mb-8">Наш продукт</div>
+      <h3 class="mb-8">Маркетинговая аналитика as-a-Service</h3>
+      <div class="desc-body">Продаём готовую аналитическую функцию компаниям, которым невыгодно нанимать свою команду аналитиков (3-5 человек × 200-400k₽/мес = 900k-2M ежемесячно). Три линии: <strong>тактическая</strong> — ежедневные дашборды и еженедельные insights; <strong>стратегическая</strong> — квартальные ревью с roadmap рекомендациями; <strong>разовая</strong> — аудиты, исследования рынка, customer journey maps. Средний чек: 150-600k₽/мес.</div>
+    </div>
+    <div class="card card-accent" style="padding:18px">
+      <div class="chip mb-8">Как работает услуга</div>
+      <h3 class="mb-8">Интеграция → baseline → еженедельные insights</h3>
+      <div class="desc-body">Процесс по шагам: <strong>(1) Аудит 1-2 нед</strong> — собираем данные из 5-20 систем, настраиваем ETL; <strong>(2) Baseline 3-4 нед</strong> — строим единую модель атрибуции, определяем North Star метрики; <strong>(3) Операции</strong> — еженедельные отчёты, monthly deep-dives, алерты на аномалии; <strong>(4) Стратегия</strong> — квартальные пересмотры с приоритизацией роста. Это не разовый проект — это outsourced аналитическая команда на ретейнере.</div>
+    </div>
+    <div class="card card-accent" style="padding:18px">
+      <div class="chip mb-8">Почему sales-автоматизация</div>
+      <h3 class="mb-8">Наш sales = демо нашей работы</h3>
+      <div class="desc-body">Парадокс: мы продаём <strong>автоматизацию маркетинга</strong>, но сами продаём вручную. Каждый из 12 построенных каналов решает двойную задачу: <strong>приводит клиентов</strong> и <strong>служит кейсом</strong> для продаж («вот такая воронка работает у нас, хотите такую же?»). Roistat-attribution (канал 04) мы не просто используем — её можно <strong>продемонстрировать</strong> клиенту как образец. Automation = product.</div>
+    </div>
+  </div>
+  <div class="card" style="padding:14px 20px">
+    <div class="desc-lg"><strong>ICP (целевой клиент):</strong> B2B SMB-mid-market, 10-500 сотрудников, маркетинг-бюджет от 500k₽/мес. Индустрии: SaaS, e-commerce, fintech, фарма, B2B-услуги. Геоприоритет: <strong>Россия + СНГ</strong> (высокая concentration, меньше конкуренции в marketing analytics). Глобально — как follow-up на 2026+ после проверки модели в РФ.</div>
+  </div>
+</div>
+
+<!-- 3. КАРТА ПРОЕКТА -->
+<div class="slide" data-layout="overview" style="justify-content:center">
+  <h2 style="margin-bottom:6px;">Что в проекте</h2>
+  <p style="font-size:15px;margin-bottom:20px">Research → Architecture → 3 implementations per channel → QA inspection → gap analysis</p>
+  <div class="grid-3" style="margin-bottom:16px">
+    <div class="card card-accent">
+      <div class="chip mb-10">Research · 6 отчётов/канал</div>
+      <h3 style="margin-bottom:10px">Глубокое исследование</h3>
+      <div class="bullet">50+ инструментов/канал <span class="tag-muted tag">890+</span></div>
+      <div class="bullet">20+ библиотек SDK/API <span class="tag-muted tag">356</span></div>
+      <div class="bullet">10+ n8n автоматизаций <span class="tag-muted tag">252</span></div>
+      <div class="bullet">20+ гайдов и методологий <span class="tag-muted tag">302</span></div>
+      <div class="bullet">10 архитектурных вариантов <span class="tag-muted tag">120</span></div>
+      <div class="bullet">Top 3 выбранных на имплементацию</div>
+    </div>
+    <div class="card card-accent-2">
+      <div class="chip chip-2 mb-10">Implementations · 3/канал</div>
+      <h3 style="margin-bottom:10px">Рабочий код</h3>
+      <div class="bullet bullet-2"><strong>impl-1</strong> — приоритетная (n8n/no-code)</div>
+      <div class="bullet bullet-2"><strong>impl-2</strong> — альтернативная (SaaS/hybrid)</div>
+      <div class="bullet bullet-2"><strong>impl-3</strong> — продвинутая (custom/AI agent)</div>
+      <div class="bullet bullet-2">~700 файлов: Python, TypeScript, Deno, SQL, n8n JSON, Docker</div>
+      <div class="bullet bullet-2">README + .env.example + setup.sh в каждой</div>
+      <div class="bullet bullet-2">docker-compose, миграции, тестовые скрипты</div>
+    </div>
+    <div class="card card-accent">
+      <div class="chip mb-10">QA Inspection · 3 волны</div>
+      <h3 style="margin-bottom:10px">Финальная проверка</h3>
+      <div class="bullet">W1: 72 research-файла · 156 фиксов</div>
+      <div class="bullet">W2: 36 имплементаций · ~95 фиксов</div>
+      <div class="bullet">W3: cross-channel consistency · 10 фиксов</div>
+      <div class="bullet">42 недостающих файла созданы</div>
+      <div class="bullet">INSPECTION-REPORT.md в каждой папке</div>
+      <div class="bullet">Глобальные: INSPECTION-SUMMARY, INTEGRATION-MAP, CROSS-CHANNEL</div>
+    </div>
+  </div>
+  <div class="card" style="padding:14px 20px;display:flex;align-items:center;gap:16px">
+    <span class="tag">Итог</span>
+    <div class="desc-lg"><strong>10 каналов PASS · 2 NEEDS REVIEW</strong> (LinkedIn — 3 minor doc items; Referral — 1 Dockerfile patch manual apply). Код компилируется, JSON валидны, SQL корректны. Но <strong>runtime / e2e / нагрузка</strong> ещё не тестировались.</div>
+  </div>
+  <div class="card card-warn mt-12" style="padding:14px 20px;display:flex;align-items:center;gap:16px">
+    <span class="tag tag-warn">Важно</span>
+    <div class="desc-lg">«Готовность» означает: код написан правильно и протестирован синтаксически. Для <strong>production</strong> каждая реализация требует прогрева (warmup доменов, account age), API-ключей, настроек OAuth, согласования template'ов (WhatsApp), настройки DKIM/SPF/DMARC, и прохождения approval-процессов (Google Ads dev token 2-4 нед).</div>
+  </div>
+</div>
+
+<!-- 4. P1 — ПРИОРИТЕТ 1 -->
+<div class="slide" data-layout="priority-detail" style="justify-content:center">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip priority-1">P1 · Запуск первым</span></div>
+  <h2 style="margin-bottom:8px">3 канала первого приоритета — самые быстрые результаты</h2>
+  <p class="desc-lg mb-14">С этих трёх каналов начинается первая воронка в месяц 1-2. Дают быстрый feedback loop на ICP и предложение. Все не требуют рекламного бюджета.</p>
+  <div class="grid-3" style="gap:12px">
+    <div class="card card-accent" style="padding:18px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:8px"><div style="font-size:10.5px;color:var(--muted);font-weight:700">CHANNEL 01</div><span class="tag">$280-950/мес</span></div>
+      <h3 style="margin-bottom:8px">Cold Email</h3>
+      <div class="desc-body" style="margin-bottom:10px">Массовая + персональная email-рассылка к ЛПР (CMO, head of marketing, директора). Работает так: выгружаем список из Apollo/LinkedIn по ICP → AI исследует каждую компанию через Perplexity + Jina Reader → Claude пишет письмо с реальными фактами, не generic → SMTP отправка с прогревом доменов → автомониторинг ответов и классификация intent. Самый дешёвый outbound: $0.02-0.05 за персональное письмо. Первые replies — через 3-5 дней запуска. Цикл до первой сделки — 4-8 недель.</div>
+      <div class="desc-xs" style="color:var(--muted)"><strong>Риск:</strong> spam blacklist если не прогреть домены 14 дней · <strong>Блокер:</strong> нужны SPF/DKIM/DMARC + список лидов</div>
+    </div>
+    <div class="card card-accent" style="padding:18px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:8px"><div style="font-size:10.5px;color:var(--muted);font-weight:700">CHANNEL 02</div><span class="tag">$75-296/мес</span></div>
+      <h3 style="margin-bottom:8px">LinkedIn Outreach</h3>
+      <div class="desc-body" style="margin-bottom:10px">Контакт с ЛПР через LinkedIn connect-requests + private messaging. Алгоритм: Sales Navigator поиск по фильтрам ICP → отправка 15-20 connection requests/день с 280-char персональной нотой → после accept — 4-touch sequence (Day 0 благодарность, Day 4 value, Day 8 soft CTA, Day 14 hard CTA). Claude классифицирует ответы: INTERESTED → Telegram-алерт менеджеру, NOT_INTERESTED → закрываем. Лучший канал для enterprise B2B. В РФ нужен residential proxy ($75+/мес) — LinkedIn заблокирован РКН.</div>
+      <div class="desc-xs" style="color:var(--muted)"><strong>Бенчмарк:</strong> accept 40-50%, reply 8-10% · <strong>Блокер:</strong> profile age &gt;1 год, Sales Navigator ($120+)</div>
+    </div>
+    <div class="card card-accent" style="padding:18px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:8px"><div style="font-size:10.5px;color:var(--muted);font-weight:700">CHANNEL 03</div><span class="tag">$85-370/мес</span></div>
+      <h3 style="margin-bottom:8px">Freelance Platforms</h3>
+      <div class="desc-body" style="margin-bottom:10px">Автоматический мониторинг и отклики на проекты на Upwork, Freelancer.com, FL.ru, Kwork, Profi.ru. Каждые 30 мин парсим новые проекты через Vollna (Upwork RSS закрыт с авг 2024, Vollna официальный прокси) + native RSS остальных платформ → Claude Haiku scoring 0-10 по ICP match → для score ≥7 Claude Sonnet пишет 150-250 слов персональный proposal → Telegram inline-кнопки approve/edit/skip. Самый быстрый источник готовых платящих клиентов для новой компании без pipeline — первая сделка уже в неделю 1-2.</div>
+      <div class="desc-xs" style="color:var(--muted)"><strong>Бенчмарк:</strong> Proposal View Rate 30%+, win rate 8-15% · <strong>Блокер:</strong> Upwork JSS/Rising Talent + 3 case studies</div>
+    </div>
+  </div>
+  <div class="card mt-14" style="padding:13px 18px;display:flex;align-items:center;gap:14px"><span class="tag">Итог P1</span><div class="desc-lg">Суммарная стоимость P1 top-1 = <strong>$455/мес</strong>. Первый lead ожидать на 3-10 день. Первая сделка — 4-8 недель. На P1 достаточно 1 специалиста part-time + редактор/SDR на 10-15 часов/нед.</div></div>
+</div>
+
+<!-- 5. P2 — ПРИОРИТЕТ 2 -->
+<div class="slide" data-layout="priority-detail" style="justify-content:center">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip priority-2">P2 · Вторая волна</span></div>
+  <h2 style="margin-bottom:8px">5 каналов второго приоритета — масштабирование и нерв системы</h2>
+  <p class="desc-lg mb-14">Добавляют охват (ads), AI-квалификацию (TG/WA), warm-triggers (Signal), органику (SEO) и экспертизу (Content). Подключаются в месяц 2-3.</p>
+  <div class="grid-3" style="gap:10px">
+    <div class="card card-accent" style="padding:16px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:6px"><div style="font-size:10.5px;color:var(--muted);font-weight:700">CHANNEL 04</div><span class="tag">$80-880</span></div>
+      <h3 style="margin-bottom:6px">Targeted Ads</h3>
+      <div class="desc-body">Таргетированная реклама в VK Ads, MyTarget, Yandex Direct (РФ) + Meta Ads Advantage+, Google Ads PMax, LinkedIn Ads (Global). Создаём audiences через customer match (SHA-256 хеши), запускаем креативы, каждые 6 часов AI делает ROMI-ребалансировку бюджета между платформами. Включает AI-генерацию копий (Claude Haiku / GPT-5-mini) и изображений (Flux Pro 2 / Midjourney v7 / gpt-image-1). Для B2B: CPL ₽1k-8k, ROMI цель 150%+.</div>
+    </div>
+    <div class="card card-accent" style="padding:16px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:6px"><div style="font-size:10.5px;color:var(--muted);font-weight:700">CHANNEL 05</div><span class="tag">$92-265</span></div>
+      <h3 style="margin-bottom:6px">Telegram/WhatsApp</h3>
+      <div class="desc-body">Outreach и обработка входящих через мессенджеры — Telegram доминирует в РФ (80-90% open rate), WhatsApp глобально. Kommo CRM + Wazzup подключает личные Telegram-аккаунты менеджеров (выглядит как человек, не бот — не спам). Claude Haiku делает первичную BANT-квалификацию на русском: pain point → бюджет → DM. Только квалифицированные лиды уходят человеку. AI отсеивает 60-70% не-ICP до попадания на менеджера.</div>
+    </div>
+    <div class="card card-accent" style="padding:16px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:6px"><div style="font-size:10.5px;color:var(--muted);font-weight:700">CHANNEL 06</div><span class="tag">$104-354</span></div>
+      <h3 style="margin-bottom:6px">Signal-based Outreach</h3>
+      <div class="desc-body">Outreach по событиям-триггерам. Отслеживаем: смена работы (LeadIQ webhook → champion tracking, 25-40% reply rate), открытие вакансий аналитика/маркетолога (HH.ru API — признак «нужен инструмент»), получение инвестиций (Crunchbase, vc.ru), изменение tech stack (BuiltWith). При детекте события Claude генерирует сообщение с контекстом триггера → отправка в email/LinkedIn/Telegram. В 3-5× выше conversion чем обычный cold.</div>
+    </div>
+    <div class="card card-accent" style="padding:16px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:6px"><div style="font-size:10.5px;color:var(--muted);font-weight:700">CHANNEL 07</div><span class="tag">$110-676</span></div>
+      <h3 style="margin-bottom:6px">SEO + AI Optimize</h3>
+      <div class="desc-body">Органический трафик из Yandex (приоритет в РФ) и Google. Две параллельные ветки генерации: EN контент через Claude Sonnet для Google (E-E-A-T + GEO/AEO answer-first для AI Overviews), RU контент через Claude Sonnet с русско-специфичными промптами + Gemini 2.5 Pro fallback (с учётом Yandex behavioral signal требований). Technical SEO Sentinel непрерывно сканирует сайт (Screaming Frog Cloud API), автоматически улучшает meta-теги для позиций 5-15 (лучший CTR uplift), инжектит JSON-LD schema. Долгосрочная игра.</div>
+    </div>
+    <div class="card card-accent" style="padding:16px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:6px"><div style="font-size:10.5px;color:var(--muted);font-weight:700">CHANNEL 08</div><span class="tag">$180-1080</span></div>
+      <h3 style="margin-bottom:6px">Content Articles</h3>
+      <div class="desc-body">Thought leadership на Habr, VC.ru, Medium, LinkedIn, Dzen, Telegram-канале. Habr/VC.ru без publishing API — manual queue: AI форматирует → Airtable → человек постит за 15 мин. Главная фишка — <strong>repurposing engine</strong>: из 1 pillar-статьи автоматически делается 7 форматов (LinkedIn post, Twitter thread, newsletter digest, Habr/VC.ru adapt, Telegram teaser, Medium canonical, LinkedIn carousel). Для marketing analytics — главный канал для demonstrating expertise.</div>
+    </div>
+    <div class="card card-muted" style="padding:16px;display:flex;flex-direction:column;justify-content:center">
+      <div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:6px">Итог P2</div>
+      <div class="desc-body">Суммарная стоимость P2 top-1 = <strong>$809/мес</strong> (поверх P1). В комбинации с P1: <strong>$1 509/мес</strong> — наш рекомендованный starting point. На этом уровне требуется 2 человека part-time (SDR + content/analytics) и буфер на LLM/API overhead.</div>
+    </div>
+  </div>
+</div>
+
+<!-- 6. P3 — ПРИОРИТЕТ 3 -->
+<div class="slide" data-layout="priority-detail" style="justify-content:center">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip priority-3">P3 · Третья волна</span></div>
+  <h2 style="margin-bottom:8px">4 канала третьего приоритета — дополнительный охват и удержание</h2>
+  <p class="desc-lg mb-14">Подключаются в месяцы 4-6 когда доказана первичная модель и есть bandwidth. Два из них (pSEO, Local SEO) требуют специфических условий, остальные — зрелости.</p>
+  <div class="grid-2" style="gap:12px">
+    <div class="card card-accent" style="padding:18px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:8px"><div style="font-size:10.5px;color:var(--muted);font-weight:700">CHANNEL 09</div><span class="tag">$55-548/мес</span></div>
+      <h3 style="margin-bottom:8px">PPC Search Ads (контекстная реклама)</h3>
+      <div class="desc-body">Yandex Direct (РФ) + Google Ads (Global). Ежедневный AI-pipeline: SQR pull обеих платформ → Claude классифицирует 50 запросов/call (relevant/irrelevant/competitor) на 85% confidence → автоматическое добавление negatives. Ежемесячная RSA-генерация (3 B2B-персоны × 2 платформы). Offline conversion upload из CRM: HubSpot Closed Won → Google Ads через GCLID, amoCRM → Yandex Metrica через YCLID — это закрывает цикл аттрибуции. Первые лиды — 1-3 дня после запуска. Google Ads dev token approving 2-4 недели.</div>
+    </div>
+    <div class="card card-accent" style="padding:18px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:8px"><div style="font-size:10.5px;color:var(--muted);font-weight:700">CHANNEL 10</div><span class="tag">$49-269/мес</span></div>
+      <h3 style="margin-bottom:8px">Programmatic SEO (массовая генерация страниц)</h3>
+      <div class="desc-body">Автоматическое создание 1000-10000+ SEO-страниц на основе <strong>уникального датасета</strong> (benchmark'и индустрий, сравнения цен, калькуляторы ROI). Astro v5 с статической генерацией + PostgreSQL backend (500 предзаполненных benchmark'ов из G2/Gartner/Forrester 2025). Каждая страница имеет уникальные данные — это моат от Google Scaled Content Abuse penalty и Yandex дорвеев. IndexNow протокол даёт мгновенную индексацию в Яндексе. Рискованный канал — запускать только с реальными данными, template+AI получает penalty.</div>
+    </div>
+    <div class="card card-accent" style="padding:18px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:8px"><div style="font-size:10.5px;color:var(--muted);font-weight:700">CHANNEL 11</div><span class="tag">$100-414/мес</span></div>
+      <h3 style="margin-bottom:8px">Local SEO (карты + локальный поиск)</h3>
+      <div class="desc-body">Google Business Profile + Yandex Business + 2GIS + 15 русских каталогов (через RocketData — единственная unified NAP платформа для РФ). Автоматические посты 2 раза/нед, Claude Haiku генерирует вежливые ответы на отзывы (auto-reply на 4-5★, Telegram-алерт с AI-черновиком для 1-3★), SMS-запросы на отзыв через 7 дней после закрытой сделки. GBP v4 API deprecated — используем v1 (mybusinessreviews.googleapis.com). Применимо только при физическом офисе (Москва, СПб, регионы).</div>
+    </div>
+    <div class="card card-accent" style="padding:18px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:8px"><div style="font-size:10.5px;color:var(--muted);font-weight:700">CHANNEL 12</div><span class="tag">$20-213/мес</span></div>
+      <h3 style="margin-bottom:8px">Referral Programs (партнёрские программы)</h3>
+      <div class="desc-body">Три типа партнёров: <strong>customer advocates</strong> (довольные клиенты за % от LTV), <strong>integration partners</strong> (кроссплатформенные интеграции), <strong>agency partners</strong> (агентства-реселлеры). Tracking через реф-ссылки + UTM persistence + уникальные coupon codes. Автоматические выплаты по валюте: YooKassa (RUB) / Stripe Connect (USD/EUR) / Wise (прочие), с HMAC-верификацией вебхуков. Monthly leaderboard в Telegram-канале с эмодзи 🥇🥈🥉. Запускать <strong>только после 20+ довольных клиентов и NPS &gt; 50</strong> — иначе партнёры не продадут.</div>
+    </div>
+  </div>
+  <div class="card mt-14" style="padding:13px 18px;display:flex;align-items:center;gap:14px"><span class="tag">Итог P3</span><div class="desc-lg">Дополнительная стоимость P3 top-1 = <strong>$339/мес</strong>. С P1+P2+P3 и overhead — <strong>$3 594/мес</strong>. P3 дают долгосрочный охват и retention, но требуют зрелости продукта и 1-2 full-time специалистов для operation.</div></div>
+</div>
+
+<!-- 4. CH-01 Cold Email -->
+<div class="slide" data-layout="channel">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip">01 · Cold Email</span><span class="chip priority-1">P1</span></div>
+  <h2 style="margin-bottom:8px">Холодные рассылки: персонализированные + массовые</h2>
+  <p class="desc-lg mb-14">Один из двух главных каналов: прямой outbound к ЛПР через email. Три разных архитектурных подхода — от быстрого n8n до TypeScript-монорепо для масштабирования.</p>
+  <div class="grid-3">
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-1 · n8n AI Pipeline</div><div class="impl-cost">$280-380/мес</div></div>
+      <div class="impl-body">n8n оркестрирует 3 параллельных research-пайплайна: Apify LinkedIn scraper, Perplexity Sonar для deep research по компании, Jina.ai Reader для корпсайтов. Результаты feed'ятся в Claude Sonnet, который генерирует персональное письмо с реальными фактами (не generic). Отправка через SMTP pool с ротацией доменов + warmup-aware rate limiting, IMAP reply monitoring, Claude Haiku классифицирует ответы и создаёт HubSpot-контакты для interested.</div>
+      <div class="impl-tools"><span class="tool-chip">Apollo</span><span class="tool-chip">Perplexity</span><span class="tool-chip">Jina</span><span class="tool-chip">Claude</span><span class="tool-chip">Instantly</span><span class="tool-chip">Supabase</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>3-5 доменов, 14 дней warmup, SPF/DKIM/DMARC pass</span><span>API ключи всех сервисов</span><span>Supabase DB + RLS policies для leads</span><span>Список лидов с ICP (титулы, индустрии, гео)</span><span>Промпты Claude под ваш tone of voice + 3 case studies</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Apollo $49-149 — <span class="ease-med">🟡 medium</span>: free 60 credits/мес для пилота, Pro нужен на scale</span><span>Instantly $30-100 — <span class="ease-med">🟡 medium</span>: замена Nodemailer+n8n, но без warmup сети</span><span>ZeroBounce $16-80 — <span class="ease-easy">🟢 easy</span>: python-email-validator + MX check + Hunter free 25/мес</span><span>Perplexity $20 — <span class="ease-easy">🟢 easy</span>: free 5/день или Bing Search API free 1k/мес</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent-2">
+      <div class="impl-head"><div class="impl-name">impl-2 · TypeScript Monorepo</div><div class="impl-cost impl-cost-2">$240-350/мес</div></div>
+      <div class="impl-body">Production-grade pnpm monorepo из 10 пакетов: @engine/db (Prisma + Postgres), @engine/queue (BullMQ с per-domain rate limiting, exponential backoff, DLQ), @engine/ai-writer, @engine/email-sender (Nodemailer pool + DKIM signing). Создан для high-volume кампаний 5k+ emails/day с полным контролем. Включает 152-ФЗ audit trail, ЕГРЮЛ INN validator для RU-лидов, Grafana metrics, Hono API. Требует больше setup-времени, но даёт надёжность и возможность кастомизации.</div>
+      <div class="impl-tools"><span class="tool-chip">BullMQ</span><span class="tool-chip">Prisma</span><span class="tool-chip">Nodemailer</span><span class="tool-chip">Hono</span><span class="tool-chip">Grafana</span><span class="tool-chip">Resend</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Разработчик TypeScript: 8-16 часов setup</span><span>Prod PostgreSQL + Redis</span><span>Grafana дашборды создать с нуля</span><span>Stress-test очередей (симуляция 5к/день)</span><span>DevOps: Docker compose → prod</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Resend $20 — <span class="ease-easy">🟢 easy</span>: free 3k/мес; или SMTP через Yandex 360</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-3 · Hybrid RU+Global</div><div class="impl-cost">$800-950/мес</div></div>
+      <div class="impl-body">Двойной параллельный стек: русский (Trigga.ru ESP + Coldy.ai нативный warmup на Яндекс/Mail.ru + AmoCRM) и глобальный (Apollo + Clay waterfall enrichment + Instantly + HubSpot). Единый Supabase-лог outreach_events, еженедельный bilingual AI-отчёт через Claude, Telegram hot lead alerts на обоих языках. Предназначен для компании, которая уже продала 5-10 клиентам на обоих рынках и готова к 1k+ лидов/мес. Самый дорогой, но покрывает наибольшее.</div>
+      <div class="impl-tools"><span class="tool-chip">Trigga</span><span class="tool-chip">Coldy</span><span class="tool-chip">Clay</span><span class="tool-chip">AmoCRM</span><span class="tool-chip">HubSpot</span><span class="tool-chip">Apollo</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Всё из impl-1 × 2 (оба стека)</span><span>Clay credits $149+/мес для waterfall</span><span>SPARK-Interfax / Kontur.Focus для RU</span><span>Bilingual ICP + tone guide в обоих регионах</span><span>Sales team для 50+ hot leads/день</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Trigga.ru ~$30 + Coldy.ai ~$100 — <span class="ease-hard">🔴 hard</span>: уникальный warmup на Я/Mail.ru, без них RU inbox страдает</span><span>Clay waterfall $149+ — <span class="ease-hard">🔴 hard</span>: замена (manual Apollo chain) в 3-5× дольше и хуже</span><span>Apollo Pro $149 — <span class="ease-med">🟡 medium</span>: downgrade до Basic $49 при малом volume</span><span>SPARK/Kontur.Focus $300+ — <span class="ease-med">🟡 medium</span>: ЕГРЮЛ free + RusProfile scraping (slower)</span><span>AmoCRM + HubSpot $50 — <span class="ease-easy">🟢 easy</span>: начать с одной, добавить позже</span><span>Instantly Pro $97 — <span class="ease-med">🟡 medium</span>: Smartlead чуть дешевле ($39)</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="verdict">
+    <div class="verdict-title">★ Вердикт</div>
+    <div class="verdict-body"><strong>Начать с impl-1</strong> (месяц 1-3, один стек, быстро итерируется). <strong>impl-2</strong> только если уже есть TS-команда и нужна высокая нагрузка или кастомизация. <strong>impl-3</strong> — когда доказана ценность хотя бы на одном рынке (5+ платящих клиентов) и есть ресурсы на обработку потока. Не начинайте сразу с impl-3 — дороже поддерживать, длиннее окупаемость.</div>
+  </div>
+  <div class="grid-3 mt-12">
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Когда применять</div><div class="desc">SMB-enterprise B2B с чётким ICP. Цикл сделки 14-90 дней. Продукт &gt;$500/мес.</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Комплементарные</div><div class="desc"><strong>06 Signal</strong> (триггеры) · <strong>02 LinkedIn</strong> (multichannel) · <strong>08 Content</strong> (lead magnets в email)</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">KPI / Timeline</div><div class="desc">Open rate 40-60% · Reply 2-5% · Первые replies — 3-5 день. Первая сделка — 4-8 нед.</div></div>
+  </div>
+  <div class="card impl-card card-accent-2 mt-12">
+  <div class="impl-head">
+    <div class="impl-name">⚡ Ultra-Budget · DIY Email Stack (Cold Email)</div>
+    <div class="impl-cost impl-cost-2">$4-22/мес</div>
+  </div>
+  <div class="impl-body">Полностью рабочая cold email воронка за $4-22/мес без платных SaaS. Лиды: Apollo.io free tier (60 контактов/мес) + ручной LinkedIn + ЕГРЮЛ открытые данные → Google Sheets как база. Верификация: python-email-validator offline (MX lookup) + Hunter.io free 25 verifications/мес + блок-лист disposable-доменов. Отправка: Gmail SMTP (до 500 писем/день) + Yandex 360 free для RU-рынка, random delay 90-240 сек между письмами. AI персонализация через Claude (подписка): Jina Reader читает сайт компании + Google News RSS → Sonnet пишет 3-email sequence. Warmup: сеть из командных mailbox'ов вместо MailReach ($25/inbox). Переходить на Instantly/Smartlead + Apollo Pro при объёме > 80 писем/день.</div>
+  <div class="impl-tools">
+        <span class="tool-chip">Apollo Free</span>
+        <span class="tool-chip">Google Sheets</span>
+        <span class="tool-chip">n8n self-hosted</span>
+        <span class="tool-chip">Jina Reader</span>
+        <span class="tool-chip">Gmail SMTP</span>
+        <span class="tool-chip">Yandex 360 Free</span>
+  </div>
+  <div class="impl-bottom-grid">
+    <div class="impl-gaps">
+      <div class="impl-gaps-title">⚠ До prod</div>
+      <div class="impl-gaps-list">
+          <span>SPF/DKIM/DMARC на 3-5 доменах ($45-75 one-time)</span>
+          <span>DIY warmup сеть — минимум 14 дней</span>
+          <span>Hunter.io free 25 verif/мес — квота быстро кончается</span>
+          <span>Gmail 500/день лимит — не масштабируется выше</span>
+          <span>Ручной sourcing лидов — замедляет throughput</span>
+      </div>
+    </div>
+    <div class="impl-costs">
+      <div class="impl-costs-title">💰 Из чего цена (без хостинга/LLM)</div>
+      <div class="impl-costs-list"></div>
+          <span>Apollo free tier $0 — 🟢: 60 leads/мес, upgrade → $49</span>
+          <span>Gmail/Yandex 360 $0 — 🟢: лимит 500/день</span>
+          <span>Домены $45-75 one-time — 🟡: обязательно, без замены</span>
+          <span>Jina Reader free — 🟢: 100 req/день, quota достаточно</span>
+          <span>Hunter.io free $0 — 🟢: 25 verif/мес</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 5. CH-02 LinkedIn -->
+<div class="slide" data-layout="channel">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip">02 · LinkedIn</span><span class="chip priority-1">P1</span></div>
+  <h2 style="margin-bottom:8px">Outreach в LinkedIn к ЛПР</h2>
+  <p class="desc-lg mb-14">Лучший канал для B2B sales в глобальном рынке. В РФ заблокирован — нужны residential proxy. Три подхода: n8n+API, SaaS, и AI-агент.</p>
+  <div class="grid-3">
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-1 · n8n + Unipile</div><div class="impl-cost">$75-120/мес</div></div>
+      <div class="impl-body">49-node workflow использует Unipile API (commercial LinkedIn API без браузер-автоматизации — минимальный ban risk). 5 flows: Lead Sourcing (реакции на LinkedIn-посты), Connection Sender (batch 10/день с random delay 3-7 мин), Acceptance Monitor (каждые 2ч), Message Sequence (Day 0, 4, 8, 14), Reply Intelligence (Claude классифицирует intent, Telegram алерт для INTERESTED). Airtable для lead tracking.</div>
+      <div class="impl-tools"><span class="tool-chip">Unipile</span><span class="tool-chip">Airtable</span><span class="tool-chip">Claude Haiku</span><span class="tool-chip">Telegram</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>LinkedIn Sales Navigator ($120+/мес) или Premium</span><span>Warmed аккаунт 1-3 мес (не новый!)</span><span>Residential proxy ($75+/мес Bright Data) если РФ</span><span>Unipile €49/мес + настройка ICP-фильтров</span><span>Airtable base создать вручную по schema</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Unipile €49/мес — <span class="ease-med">🟡 medium</span>: Patchright open-source, но +ban risk и -30% объём</span><span>LinkedIn Sales Nav $120 — <span class="ease-easy">🟢 easy</span>: free tier Boolean search + group scraping достаточно для пилота</span><span>Residential proxy $10-20 — <span class="ease-hard">🔴 hard</span>: LinkedIn блокирует datacenter IPs, без прокси в РФ нельзя</span><span>Airtable free — <span class="ease-easy">🟢 easy</span>: 1200 records/base бесплатно, Google Sheets как альтернатива</span></div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent-2">
+      <div class="impl-head"><div class="impl-name">impl-2 · Expandi + Trigify + Clay</div><div class="impl-cost impl-cost-2">$147-296/мес</div></div>
+      <div class="impl-body">Zero-infrastructure SaaS-стек: первый outreach через 48 часов после регистрации. 3 кампании: cold ICP (4-step), signal-triggered (job change через Trigify), post engagement (2-step). Clay делает waterfall enrichment лидов перед отправкой. HubSpot как CRM hub, Zapier соединяет всё. Не требует разработчика — настройка 8-12 часов через UI. Минус: данные не свои, при отключении SaaS всё теряется.</div>
+      <div class="impl-tools"><span class="tool-chip">Expandi</span><span class="tool-chip">Trigify</span><span class="tool-chip">Clay</span><span class="tool-chip">Zapier</span><span class="tool-chip">HubSpot</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Expandi ($99/мес) + LinkedIn Sales Navigator ($120/мес)</span><span>Trigify ($49+), Clay credits ($149+)</span><span>HubSpot pipeline и custom properties настроить</span><span>Zapier Pro ($49+) для 3 zaps</span><span>Expandi cloud-based — LinkedIn IP совпадение, если VPN — ban risk</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Expandi $99/мес — <span class="ease-med">🟡 medium</span>: заменить на Dripify $39 или Unipile API (impl-1 stack)</span><span>Clay $149+/мес — <span class="ease-hard">🔴 hard</span>: waterfall enrichment уникален, manual Apollo chain в 5× дольше</span><span>LinkedIn Sales Nav $120/мес — <span class="ease-easy">🟢 easy</span>: пилот на free tier Boolean search</span><span>Trigify $49/мес — <span class="ease-med">🟡 medium</span>: HH.ru + LeadIQ free webhooks для job change сигналов</span><span>Zapier $49/мес — <span class="ease-easy">🟢 easy</span>: n8n self-host на том же VPS ($5) покрывает все zaps</span><span>HubSpot free — <span class="ease-easy">🟢 easy</span>: free CRM достаточно для начала</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-3 · Claude AI-SDR Agent</div><div class="impl-cost">$194-244/мес</div></div>
+      <div class="impl-body">Автономный Claude Sonnet 4.6 агент с 9 инструментами: linkedin_search, linkedin_get_profile, heyreach_add_to_campaign, heyreach_get_replies, tavily_search (для research), postgres_query/insert (memory), telegram_escalate. 3 workflow: Morning Session (9:00 daily — prospecting), Reply Handler (event-driven), Weekly Learning (Sunday — анализ performance). Хранит память в PostgreSQL: prospect_conversations, message_performance. Требует правильной настройки system prompt под ваш ICP.</div>
+      <div class="impl-tools"><span class="tool-chip">Claude Sonnet</span><span class="tool-chip">HeyReach MCP</span><span class="tool-chip">Tavily</span><span class="tool-chip">Postgres</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>HeyReach ($79+/мес) + их MCP server настроить</span><span>Tavily API для глубокого research ($30+)</span><span>PostgreSQL для agent memory</span><span>System prompt тонкая настройка под ICP (4-8 часов)</span><span>Мониторинг: первые 2 недели — человек читает каждое сообщение</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>HeyReach $79+/мес — <span class="ease-hard">🔴 hard</span>: единственный инструмент с MCP API; замена ломает архитектуру агента</span><span>Tavily $30/мес — <span class="ease-med">🟡 medium</span>: Perplexity free 5/день или Bing API 1k/мес бесплатно, но хуже quality</span><span>Residential proxy $10-20 — <span class="ease-hard">🔴 hard</span>: обязателен для РФ, без него аккаунт заблокируют</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="verdict">
+    <div class="verdict-title">★ Вердикт</div>
+    <div class="verdict-body"><strong>Месяц 1: impl-2 (SaaS)</strong> — запуск за 48 часов, быстрое понимание что работает. <strong>Месяц 2-3: мигрировать на impl-1</strong> (Unipile) — свои данные, на $70-170 дешевле. <strong>Месяц 4+: impl-3</strong> как AI-слой поверх impl-1 когда основная механика работает. В РФ — impl-1 или impl-3 с residential proxy (Expandi cloud риск бана по IP).</div>
+  </div>
+  <div class="grid-3 mt-12">
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Когда применять</div><div class="desc">Global B2B, enterprise sales. В РФ — только с residential proxy. Profile age 1+ год обязателен.</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Комплементарные</div><div class="desc"><strong>06 Signal</strong> (job change триггеры) · <strong>01 Cold Email</strong> (email fallback) · <strong>08 Content</strong> (thought leadership)</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">KPI / Timeline</div><div class="desc">Accept rate 40-50% · Reply 8-10% · Безопасные лимиты: 15-20 invites/день. Первая встреча — 2-3 нед.</div></div>
+  </div>
+  <div class="card impl-card card-accent-2 mt-12">
+  <div class="impl-head">
+    <div class="impl-name">⚡ Ultra-Budget · Patchright DIY (LinkedIn Outreach)</div>
+    <div class="impl-cost impl-cost-2">$15-17/мес</div>
+  </div>
+  <div class="impl-body">Обходим все $350+/мес платных SaaS: LinkedIn Sales Navigator ($120) → Boolean search на Free аккаунте; Expandi/HeyReach ($79-99) → Patchright stealth browser + browser-use open-source. Архитектура: Hetzner CX11 (~$5) + residential proxy IPRoyal ($9-12/мес для РФ, без него ban гарантирован) + n8n self-hosted + Patchright с Xvfb виртуальным дисплеем (LinkedIn детектит headless). Лимиты: 10-15 invites/день против 25 у платных — безопаснее, меньше ban риск. Обогащение: Apollo free 60 + People Data Labs free 100/мес. Setup занимает 20-30 часов, поддержка 3-5ч/нед. Переходить на Unipile ($49) при > 200 контактов/мес.</div>
+  <div class="impl-tools">
+        <span class="tool-chip">Patchright (OSS)</span>
+        <span class="tool-chip">browser-use (OSS)</span>
+        <span class="tool-chip">IPRoyal Proxy</span>
+        <span class="tool-chip">n8n self-hosted</span>
+        <span class="tool-chip">Apollo Free</span>
+        <span class="tool-chip">Airtable Free</span>
+  </div>
+  <div class="impl-bottom-grid">
+    <div class="impl-gaps">
+      <div class="impl-gaps-title">⚠ До prod</div>
+      <div class="impl-gaps-list">
+          <span>LinkedIn Free без Sales Navigator — Boolean search вручную</span>
+          <span>Xvfb virtualdisplay setup на VPS (20-30ч setup)</span>
+          <span>Residential proxy обязателен для РФ ($9-12)</span>
+          <span>Ban risk MEDIUM против LOW у платных — нужны safety limits</span>
+          <span>Account age > 1 год обязателен перед автоматизацией</span>
+      </div>
+    </div>
+    <div class="impl-costs">
+      <div class="impl-costs-title">💰 Из чего цена (без хостинга/LLM)</div>
+      <div class="impl-costs-list"></div>
+          <span>IPRoyal residential $9-12 — 🔴: без прокси ban, замены нет</span>
+          <span>Apollo free $0 — 🟢: 60 credits/мес</span>
+          <span>People Data Labs free $0 — 🟢: 100 lookup/мес</span>
+          <span>LinkedIn free аккаунт $0 — 🟡: нет Sales Nav фильтров</span>
+          <span>Airtable free $0 — 🟢: 1200 records/base</span>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- 6. CH-03 Freelance -->
+<div class="slide" data-layout="channel">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip">03 · Freelance Platforms</span><span class="chip priority-1">P1</span></div>
+  <h2 style="margin-bottom:8px">Лидогенерация с Upwork, FL.ru, Kwork</h2>
+  <p class="desc-lg mb-14">Хороший старт для новой компании: готовые клиенты с бюджетом, не нужен warmup. Upwork RSS закрыт в авг 2024 — решение через Vollna proxy.</p>
+  <div class="grid-3">
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-1 · n8n Multi-Platform</div><div class="impl-cost">$85-120/мес</div></div>
+      <div class="impl-body">28-node workflow: Vollna RSS proxy для Upwork (официальный auto-bidding через Business Manager, zero-ban) + нативные RSS от Freelancer.com + Guru + PPH. Каждые 30 мин проверяет новые проекты, Claude Haiku scoring (0-10 по ICP-match), для score 7+ Claude Sonnet генерирует персональный proposal. Telegram bot с inline-кнопками approve/edit/skip — человек финально одобряет перед отправкой. Google Sheets для дедупликации и metrics.</div>
+      <div class="impl-tools"><span class="tool-chip">Vollna</span><span class="tool-chip">Claude</span><span class="tool-chip">Sheets</span><span class="tool-chip">Telegram</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Vollna подписка ($149/мес), фильтры настроить под ICP</span><span>Upwork аккаунт компании (JSS/Rising Talent желательно)</span><span>Proposal template гайд + 3 case studies</span><span>Google Sheets с правильной схемой (3 tabs)</span><span>Telegram bot token, chat ID админа</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Vollna $149/мес — <span class="ease-hard">🔴 hard</span>: единственный compliance-safe Upwork proxy (RSS закрыт авг 2024), без него нет легального мониторинга</span><span>Google Sheets $0 — <span class="ease-easy">🟢 easy</span>: бесплатно, для старта достаточно</span><span>Telegram bot $0 — <span class="ease-easy">🟢 easy</span>: BotFather, полностью бесплатно</span><span>Freelancer.com / Guru / PPH RSS $0 — <span class="ease-easy">🟢 easy</span>: официальные RSS free без Vollna</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent-2">
+      <div class="impl-head"><div class="impl-name">impl-2 · SaaS Hybrid</div><div class="impl-cost impl-cost-2">$162-207/мес</div></div>
+      <div class="impl-body">Максимально no-code: Vollna Business Manager (единственный compliance-safe auto-bidding на Upwork — zero документированных банов) + WorkSonar.ru (6 русских платформ: FL.ru, Kwork, Profi.ru, HH.ru, Habr, FL.ru) с AI-матчингом. Make.com оркестрация, HubSpot как CRM, AI proposal generation через встроенный OpenAI. Без разработки, запуск за 1-2 дня.</div>
+      <div class="impl-tools"><span class="tool-chip">Vollna BM</span><span class="tool-chip">WorkSonar</span><span class="tool-chip">Make</span><span class="tool-chip">HubSpot</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Vollna Business Manager ($149/мес)</span><span>WorkSonar.ru (749₽/мес — от 10$)</span><span>Make.com Core ($9+) для scenarios</span><span>HubSpot pipeline «Freelance leads» с кастомными полями</span><span>Нет своих данных — всё в SaaS (lock-in)</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Vollna BM $149/мес — <span class="ease-hard">🔴 hard</span>: compliance-safe auto-bidding Upwork, нет аналогов без нарушения ToS</span><span>WorkSonar $8-10/мес — <span class="ease-med">🟡 medium</span>: замена — n8n + самописный FL.ru/Kwork parser (grey-zone, ban risk)</span><span>Make.com $9/мес — <span class="ease-easy">🟢 easy</span>: n8n self-host $0 на том же VPS покрывает все scenarios</span><span>HubSpot free — <span class="ease-easy">🟢 easy</span>: free CRM с pipeline, достаточно на старте</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-3 · Intelligence Platform</div><div class="impl-cost">$280-370/мес</div></div>
+      <div class="impl-body">Data warehouse-подход: Apify scrapers (14 готовых Upwork actors) + Tavily для глубокого client research + Metabase BI dashboard + PostgreSQL scoring. Формула: client_quality × 0.40 + competition_inverse × 0.30 + budget_realism × 0.20 + freshness × 0.10. Blue Ocean detection: bid_count &lt; 5 AND budget &gt; $30/hr = лучшие возможности. Claude Sonnet пишет 150-250 word cover letter + 2 expert вопроса. Для 5-10 proposals/день высокого качества вместо volume.</div>
+      <div class="impl-tools"><span class="tool-chip">Apify</span><span class="tool-chip">Tavily</span><span class="tool-chip">Metabase</span><span class="tool-chip">Postgres</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Apify ($39-199/мес), 14 actors настроить</span><span>Tavily ($30+), PostgreSQL prod</span><span>Company KB в YAML (services, case studies, rates)</span><span>Metabase dashboards — визуализацию настроить</span><span>2-3 мес данных для точного scoring — холодный старт нерепрезентативен</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Apify $39-199/мес — <span class="ease-med">🟡 medium</span>: замена Playwright/Crawlee self-hosted, но 14 actors надо писать с нуля (10-20ч)</span><span>Tavily $30/мес — <span class="ease-med">🟡 medium</span>: Perplexity free 5/день, хуже для batch client research</span><span>Metabase OSS $0 — <span class="ease-easy">🟢 easy</span>: open-source, self-hosted на VPS бесплатно</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="verdict">
+    <div class="verdict-title">★ Вердикт</div>
+    <div class="verdict-body"><strong>impl-2 запуск недели 1</strong> (SaaS, минимум настроек), затем <strong>impl-1 параллельно недели 2-3</strong> для свободы данных. <strong>impl-3 месяцы 2-3</strong> когда накопился объём для точного scoring. impl-3 особенно ценен для marketing analytics компании: ваши клиенты сами работают с данными, дашборды = демо вашей экспертизы.</div>
+  </div>
+  <div class="grid-3 mt-12">
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Когда применять</div><div class="desc">Старт бизнеса без pipeline, SMB-услуги $1-10k проект. Новая компания без кейсов — быстрый PoC.</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Комплементарные</div><div class="desc"><strong>01 Cold Email</strong> (follow-up вне платформы) · <strong>08 Content</strong> (кейсы в proposals) · <strong>12 Referral</strong> (после закрытия)</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">KPI / Timeline</div><div class="desc">Proposal View Rate 30%+ · Win rate 8-15% · Первая сделка — 1-2 недели. Daily 5-10 proposals.</div></div>
+  </div>
+  <div class="card impl-card card-accent-2 mt-12">
+  <div class="impl-head">
+    <div class="impl-name">⚡ Ultra-Budget · Oracle Free Forever (Freelance Platforms)</div>
+    <div class="impl-cost impl-cost-2">$0-15/мес</div>
+  </div>
+  <div class="impl-body">Вариант А ($0): Oracle Cloud Always Free (4 ARM vCPU, 24 GB RAM) — хватит на n8n + скрейперы + Postgres без оплаты вообще. Вариант Б ($4-15): Hetzner CAX11 ARM ~$4/мес + UpHunt Pro $9 (опционально). Источники: Freelancer.com Official API (free tier, без скрейпинга) + FL.ru + Guru + PPH официальные RSS. Upwork — через Patchright self-built скрейпер (серая зона, compliance risk) или UpHunt free tier. База: Google Sheets вместо Postgres, Telegram Bot для approval. AI scoring и proposal через Claude (подписку). Compliance warning: Upwork прямой скрейпинг = нарушение ToS — делать на собственный страх, или использовать только UpHunt/Vollna официально.</div>
+  <div class="impl-tools">
+        <span class="tool-chip">Oracle Cloud Free</span>
+        <span class="tool-chip">Freelancer.com API</span>
+        <span class="tool-chip">FL.ru RSS</span>
+        <span class="tool-chip">n8n self-hosted</span>
+        <span class="tool-chip">Google Sheets</span>
+        <span class="tool-chip">Telegram Bot</span>
+  </div>
+  <div class="impl-bottom-grid">
+    <div class="impl-gaps">
+      <div class="impl-gaps-title">⚠ До prod</div>
+      <div class="impl-gaps-list">
+          <span>Upwork скрейпинг — ToS violation risk, account ban</span>
+          <span>Oracle Free signup — требует кредитную карту, лимит регионов</span>
+          <span>Google Sheets как БД — медленно при > 500 строк</span>
+          <span>FL.ru/Kwork RSS — частота обновления ниже платных</span>
+          <span>Нет авто-submit на Upwork без Vollna/UpHunt Pro</span>
+      </div>
+    </div>
+    <div class="impl-costs">
+      <div class="impl-costs-title">💰 Из чего цена (без хостинга/LLM)</div>
+      <div class="impl-costs-list"></div>
+          <span>Oracle Cloud Free $0 — 🟢: 4 vCPU 24GB навсегда</span>
+          <span>UpHunt Pro $9 — 🟡: опционально, замена → Patchright (риск)</span>
+          <span>Freelancer.com API $0 — 🟢: официальный free tier</span>
+          <span>Google Sheets $0 — 🟢: замена → Postgres при масштабе</span>
+          <span>Telegram Bot $0 — 🟢: approval workflow</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 7. CH-04 Targeted Ads -->
+<div class="slide" data-layout="channel">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip">04 · Targeted Ads</span><span class="chip priority-2">P2</span></div>
+  <h2 style="margin-bottom:8px">Таргетированная реклама: VK, Yandex, Meta, Google</h2>
+  <p class="desc-lg mb-14">Требует рекламного бюджета ($500-5000+/мес сверх платформенной стоимости). 3 подхода: РФ-first с полной attribution, cross-platform n8n, AI creative factory.</p>
+  <div class="grid-3">
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-1 · Full Russian Stack</div><div class="impl-cost">$150-300/мес</div></div>
+      <div class="impl-body">FastAPI + Celery backend: Roistat + amoCRM для полной attribution до закрытой сделки, VK Ads + Yandex Direct + Telegram Ads через eLama, ROMI-driven ребалансировка бюджета каждые 4 часа. Каналы с ROMI &gt; 150% target получают +20% бюджета, &lt; 70% — режутся. Audience sync: daily CRM → Yandex Audience (MD5) + VK retargeting. Единственный вариант с реальной attribution на российских платформах — продаваемо клиентам как демо вашей экспертизы.</div>
+      <div class="impl-tools"><span class="tool-chip">Roistat</span><span class="tool-chip">Yandex Direct v5</span><span class="tool-chip">VK Ads</span><span class="tool-chip">eLama</span><span class="tool-chip">amoCRM</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>VK Ads API — email ads_api@vk.team, 1-2 нед approval</span><span>Roistat ~13 000₽/мес + Calltouch ~6 000₽/мес</span><span>eLama account, Telegram Ads approval</span><span>amoCRM с кастомными полями (yclid, utm, source)</span><span>Креативы нужно делать отдельно (не генерирует)</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Roistat ~₽13k/мес — <span class="ease-hard">🔴 hard</span>: единственный call-tracking с attribution на VK/Yandex, Яндекс Метрика неполная</span><span>Calltouch ~₽6k/мес — <span class="ease-med">🟡 medium</span>: CoMagic дешевле, или Яндекс Метрика call goals (бесплатно, менее точно)</span><span>eLama free tier — <span class="ease-easy">🟢 easy</span>: free для управления кампаниями, платить только за объём</span><span>amoCRM $15/user — <span class="ease-easy">🟢 easy</span>: Bitrix24 free 12 users или HubSpot free CRM</span><span>VK/Yandex/TG Ads API — <span class="ease-easy">🟢 easy</span>: официальные API бесплатны, платить только за ad spend</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent-2">
+      <div class="impl-head"><div class="impl-name">impl-2 · Meta+Google Dual</div><div class="impl-cost impl-cost-2">$80-880/мес</div></div>
+      <div class="impl-body">Python FastAPI + 5 n8n workflows. Google Ads (PMax + Search, google-ads-python v30) + Meta Ads (Advantage+, facebook-business v22). ROAS comparison каждые 6h → auto-rebalance между платформами. Customer Match sync weekly (SHA-256 hashed contacts), Enhanced Conversions через GCLID. GA4 data-driven attribution + Looker Studio dashboards. Human confirmation gate для сдвигов бюджета &gt; 30%.</div>
+      <div class="impl-tools"><span class="tool-chip">google-ads v30</span><span class="tool-chip">facebook-business v22</span><span class="tool-chip">GA4</span><span class="tool-chip">Looker</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Google Ads developer token — 2-4 нед approval</span><span>Meta Business Manager + App Review для CAPI</span><span>GA4 properties + conversion actions настроить</span><span>Looker Studio templates собрать самому</span><span>Креативы + landing pages — отдельно</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Google Ads API $0 — <span class="ease-easy">🟢 easy</span>: библиотека google-ads-python v30 open-source, API бесплатен</span><span>Meta Ads API $0 — <span class="ease-easy">🟢 easy</span>: facebook-business v22 open-source, платить только за ad spend</span><span>GA4 $0 — <span class="ease-easy">🟢 easy</span>: бесплатно, достаточно для data-driven attribution</span><span>Looker Studio $0 — <span class="ease-easy">🟢 easy</span>: полностью бесплатен для подключения GA4/Sheets</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-3 · AI Creative Factory</div><div class="impl-cost">$327-748/мес</div></div>
+      <div class="impl-body">Multi-agent pipeline для решения universal bottleneck'а — создание креативов. Claude Sonnet 4.6 Creative Director генерирует 4 направления из брифа, Claude Haiku 4.5 пишет platform-specific copy, Flux Pro 2 (BFL) / gpt-image-1 / Midjourney v7 создают изображения (resize под exact specs каждой платформы). Apify + Facebook Ad Library еженедельно скрапят competitor ads → inspired variations. Google Drive staging → Telegram human approval → мультиплатформенный deploy. A/B winner detection через 7 дней + auto-scale winner +50%.</div>
+      <div class="impl-tools"><span class="tool-chip">Claude Sonnet</span><span class="tool-chip">Flux Pro 2</span><span class="tool-chip">Midjourney v7</span><span class="tool-chip">Apify</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Надстройка на impl-1 или impl-2 (сама по себе не отправляет ads)</span><span>BFL API key для Flux Pro 2 (~$0.03-0.08 /image)</span><span>Google Drive OAuth для staging</span><span>Брендбук: цвета, шрифты, запрещённые элементы</span><span>Brand safety review: AI может нагаллюцинировать claims</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Flux Pro 2 (BFL) $20-80/мес — <span class="ease-med">🟡 medium</span>: начать $0.03/img × 100 = $3, масштабировать по A/B результатам</span><span>Midjourney $10-30/мес — <span class="ease-easy">🟢 easy</span>: Basic $10 достаточно; или только Flux Pro 2 вместо обоих</span><span>Apify $39-199/мес — <span class="ease-med">🟡 medium</span>: самописный Playwright scraper для Facebook Ad Library (2-4ч setup)</span><span>Google Drive $0 — <span class="ease-easy">🟢 easy</span>: free tier 15GB достаточно для creative staging</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="verdict">
+    <div class="verdict-title">★ Вердикт</div>
+    <div class="verdict-body"><strong>РФ-приоритет — impl-1</strong>: это не просто «реклама», это полная attribution-система, которую можно продемонстрировать клиентам как пример вашей работы. <strong>Global — impl-2</strong> как база. <strong>impl-3 — дополнение</strong>, когда creative становится bottleneck'ом (обычно месяц 3+). Не начинайте с impl-3 — это addon, не самостоятельная реализация.</div>
+  </div>
+  <div class="grid-3 mt-12">
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Когда применять</div><div class="desc">Есть рекл. бюджет $1000+/мес и landing pages с формами. Retargeting существующего трафика.</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Комплементарные</div><div class="desc"><strong>09 PPC</strong> (search intent) · <strong>10 pSEO</strong> (landing pages) · <strong>05 TG/WA</strong> (CTWA конверсия)</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">KPI / Timeline</div><div class="desc">CTR 1-3% · CPL $20-200 B2B · ROMI цель 150%+. Первые лиды — 1-2 дня, оптимизация — 2-4 нед.</div></div>
+  </div>
+  <div class="card impl-card card-accent-2 mt-12">
+  <div class="impl-head">
+    <div class="impl-name">⚡ Ultra-Budget · Native API DIY (Targeted Ads)</div>
+    <div class="impl-cost impl-cost-2">$8-18/мес + ad spend</div>
+  </div>
+  <div class="impl-body">Платформенный слой за $8-18/мес вместо $600+/мес SaaS. Все рекламные платформы (Meta, Google, Yandex, VK) предоставляют официальные бесплатные API: facebook-business v22, google-ads-python v30, tapi-yandex-direct, VK Ads API — open-source библиотеки, $0 за использование. Управление кампаниями через native UI каждой платформы. Аналитика: GA4 + Yandex Metrica + Looker Studio — все бесплатно. Креативы: Flux Pro 2 BFL API $3-10/мес (≈$0.03-0.05 за изображение × 100 генераций) + Midjourney Basic $10 опционально. Audience match: python-sha256 для customer match без Apollo paid. Рекламный бюджет $500+/мес — отдельная статья, алгоритмы платформ не обучаются ниже этого порога.</div>
+  <div class="impl-tools">
+        <span class="tool-chip">google-ads-python v30</span>
+        <span class="tool-chip">facebook-business v22</span>
+        <span class="tool-chip">tapi-yandex-direct</span>
+        <span class="tool-chip">Flux Pro 2 BFL</span>
+        <span class="tool-chip">GA4 + Metrica</span>
+        <span class="tool-chip">Looker Studio</span>
+  </div>
+  <div class="impl-bottom-grid">
+    <div class="impl-gaps">
+      <div class="impl-gaps-title">⚠ До prod</div>
+      <div class="impl-gaps-list">
+          <span>Нет unified cross-platform view (замена Optmyzr $249)</span>
+          <span>Ручная балансировка бюджета между платформами</span>
+          <span>Customer CAPI Python скрипт — нет auto-retry при ошибках</span>
+          <span>Flux Pro 2 API setup — нужен BFL аккаунт и API ключ</span>
+          <span>Google Ads Dev Token получение — 2-4 нед ожидания</span>
+      </div>
+    </div>
+    <div class="impl-costs">
+      <div class="impl-costs-title">💰 Из чего цена (без хостинга/LLM)</div>
+      <div class="impl-costs-list"></div>
+          <span>Flux Pro 2 BFL $3-10 — 🟢: $0.03/image, замена → Canva free</span>
+          <span>Midjourney Basic $10 — 🟡: опционально, замена → Flux</span>
+          <span>google-ads-python v30 $0 — 🟢: официальная библиотека</span>
+          <span>GA4 + Metrica $0 — 🟢: бесплатная аналитика</span>
+          <span>Рекламный бюджет $500+ — 🔴: отдельно, без него нет лидов</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 8. CH-05 TG/WhatsApp -->
+<div class="slide" data-layout="channel">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip">05 · TG/WhatsApp</span><span class="chip priority-2">P2</span></div>
+  <h2 style="margin-bottom:8px">Мессенджер outreach: Telegram + WhatsApp</h2>
+  <p class="desc-lg mb-14">Telegram — дефолтный B2B-мессенджер в РФ (80-90% open rate). WhatsApp — глобальный стандарт. Три разных подхода.</p>
+  <div class="grid-3">
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-1 · Russia CRM Stack</div><div class="impl-cost">$125-175/мес</div></div>
+      <div class="impl-body">Стандартный российский B2B playbook: Kommo CRM как hub + Wazzup для подключения личных Telegram-аккаунтов менеджеров (не ботов — выглядит как человек, не спам) + BotHelp для drip-кампаний (23% benchmark conversion в SaaS). FastAPI + Celery backend: 3-вопросный BANT qualifier на русском (pain_point → budget → DM), score ≥2 → alert senior rep, score 0 → disqualify. Wazzup webhook с HMAC verification.</div>
+      <div class="impl-tools"><span class="tool-chip">Kommo</span><span class="tool-chip">Wazzup</span><span class="tool-chip">BotHelp</span><span class="tool-chip">Aiogram</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Kommo ($15+/пользователь), Wazzup (от $50), BotHelp (от $30)</span><span>Личные Telegram номера менеджеров (не боты)</span><span>Pipeline стадии в Kommo + скрипты автопереноса</span><span>BotHelp последовательности написать (RU только)</span><span>ngrok/Cloudflare Tunnel для webhook URL в dev</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Kommo $15+/user — <span class="ease-med">🟡 medium</span>: Bitrix24 free 12 users или AmoCRM starter — функциональность схожа</span><span>Wazzup $50+/мес — <span class="ease-hard">🔴 hard</span>: подключает личные TG-аккаунты менеджеров как человека; без него только бот</span><span>BotHelp $30/мес — <span class="ease-easy">🟢 easy</span>: Aiogram v3 + APScheduler self-hosted drip sequences (open-source)</span><span>Telegram Bot API $0 — <span class="ease-easy">🟢 easy</span>: BotFather, 30 msg/sec free</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent-2">
+      <div class="impl-head"><div class="impl-name">impl-2 · AI Sales Agent</div><div class="impl-cost impl-cost-2">$92-242/мес</div></div>
+      <div class="impl-body">Claude Haiku (claude-haiku-4-5-20251001) в Telegram+WhatsApp работает 24/7 как SDR: Aiogram v3 бот + WhatsApp Cloud API handler. Redis memory 2h TTL + auto-summary после 10 turns + asyncpg PostgreSQL для полной истории. BANT-qualified leads идут rep'у с alert'ом, non-ICP disqualify'ются. Админ-команды /takeover, /release, /bant. Bilingual RU/EN system prompt c 6 objection responses. Могут заменить первую линию qualification полностью.</div>
+      <div class="impl-tools"><span class="tool-chip">Claude Haiku</span><span class="tool-chip">Aiogram v3</span><span class="tool-chip">WA Cloud v21</span><span class="tool-chip">Cal.com</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>WhatsApp Business verification + App Review</span><span>Telegram Bot token + webhook URL</span><span>Cal.com Pro ($12/мес) для slot booking</span><span>System prompt адаптация под вашу услугу (2-4ч)</span><span>Первые 2 недели — человек читает каждый ответ AI перед отправкой</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Cal.com $12/мес — <span class="ease-easy">🟢 easy</span>: Cal.com self-hosted на VPS бесплатно</span><span>WhatsApp Cloud API $0-100 — <span class="ease-med">🟡 medium</span>: free 1000 conv/мес, сверх $0.005-0.04/conv по стране</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-3 · WhatsApp Global + CTWA</div><div class="impl-cost">$135-265/мес</div></div>
+      <div class="impl-body">Click-to-WhatsApp реклама через Meta Ads Manager + WhatsApp Flows для structured qualification. Apollo enrichment при входящем лиде, HubSpot CRM push. Phone-prefix routing: +7 → redirect в Telegram AI agent (impl-2), остальные → WA. Celery Beat 5-touch drip. Требует Meta approval 3 message templates (до 48ч). Глобальный масштаб — WhatsApp доминирует везде кроме РФ, США, Китая.</div>
+      <div class="impl-tools"><span class="tool-chip">CTWA</span><span class="tool-chip">WA Flows</span><span class="tool-chip">Apollo</span><span class="tool-chip">HubSpot</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Meta Business верификация (неделя)</span><span>WhatsApp Business Display Name approval</span><span>3 message templates в Meta review (48ч)</span><span>CTWA ad campaigns + бюджет ($500+)</span><span>Apollo для enrichment ($49+/мес)</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>WhatsApp Cloud API $0-100/мес — <span class="ease-med">🟡 medium</span>: free 1000 biz-initiated conv/мес, далее $0.005-0.04/conv по стране</span><span>Apollo $49+/мес — <span class="ease-med">🟡 medium</span>: free 60 credits/мес для пилота; People Data Labs free 100/мес как fallback</span><span>HubSpot free — <span class="ease-easy">🟢 easy</span>: free CRM с pipeline достаточно для старта</span><span>CTWA ad spend $500+/мес — <span class="ease-hard">🔴 hard</span>: органическая часть трафика не заменяет CTWA для global WA cold outreach</span><span>Meta Ads Manager $0 — <span class="ease-easy">🟢 easy</span>: CTWA campaigns через native UI, API не нужен на старте</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="verdict">
+    <div class="verdict-title">★ Вердикт</div>
+    <div class="verdict-body"><strong>РФ — impl-1</strong> (30 дней запуск, стандартный путь). <strong>Месяц 3+ — impl-2</strong> как AI-слой над impl-1 (освобождает rep от простых вопросов). <strong>Global expansion — impl-3</strong>. Meta ban generic chatbots (Jan 2026), поэтому impl-2 AI agent должен быть task-specific (lead qualification, не open-ended chat).</div>
+  </div>
+  <div class="grid-3 mt-12">
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Когда применять</div><div class="desc">РФ B2B (Telegram дефолт), global SMB (WhatsApp). Короткие циклы сделок, transactional продукты.</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Комплементарные</div><div class="desc"><strong>01 Cold Email</strong> (handoff в мессенджер) · <strong>04 Ads</strong> (CTWA/lead magnets) · <strong>06 Signal</strong> (warm trigger)</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">KPI / Timeline</div><div class="desc">Open rate 80-90% · Reply 20-30% (тёплые) · Demo booking 5-15%. Первые BANT — в день запуска.</div></div>
+  </div>
+  <div class="card impl-card card-accent-2 mt-12">
+  <div class="impl-head">
+    <div class="impl-name">⚡ Ultra-Budget · Aiogram + Meta Cloud API (TG/WA Outreach)</div>
+    <div class="impl-cost impl-cost-2">$11-23/мес</div>
+  </div>
+  <div class="impl-body">Telegram Bot API через Aiogram v3 (Python): бесплатно, 30 msg/сек, автоматическая retry с adaptive_retry. Личный аккаунт Telegram через Pyrofork MTProto — бесплатно, но risk ban при неосторожном использовании. WhatsApp: Meta Cloud API free tier — 1 000 бизнес-инициированных диалогов/мес бесплатно. CRM: Chatwoot self-hosted (бесплатно) или Bitrix24 cloud free (12 пользователей). Drip-sequences: собственный код на Aiogram (замена BotHelp $30/мес). Booking: Cal.com self-hosted (замена SaaS-версии $12/мес). BANT-квалификация: Claude via API (в рамках подписки). Без Wazzup ($50+), BotHelp ($30), Kommo paid ($15/user). Переходить на Kommo+Wazzup при > 50 диалогов/день.</div>
+  <div class="impl-tools">
+        <span class="tool-chip">Aiogram v3</span>
+        <span class="tool-chip">Pyrofork MTProto</span>
+        <span class="tool-chip">Meta Cloud API</span>
+        <span class="tool-chip">Chatwoot self-hosted</span>
+        <span class="tool-chip">Cal.com self-hosted</span>
+        <span class="tool-chip">Bitrix24 Free</span>
+  </div>
+  <div class="impl-bottom-grid">
+    <div class="impl-gaps">
+      <div class="impl-gaps-title">⚠ До prod</div>
+      <div class="impl-gaps-list">
+          <span>Pyrofork личный аккаунт — ban risk при outreach, нужен warmup</span>
+          <span>Cal.com self-hosted — требует VPS и настройки</span>
+          <span>Meta Cloud API approval — требует business verification</span>
+          <span>Chatwoot — нет встроенного AI, нужны webhook интеграции</span>
+          <span>WhatsApp Template approval — 24-48ч за каждый template</span>
+      </div>
+    </div>
+    <div class="impl-costs">
+      <div class="impl-costs-title">💰 Из чего цена (без хостинга/LLM)</div>
+      <div class="impl-costs-list"></div>
+          <span>Aiogram v3 $0 — 🟢: официальная библиотека</span>
+          <span>Meta Cloud API free — 🟢: 1000 диалогов/мес бесплатно</span>
+          <span>Chatwoot self-hosted $0 — 🟢: замена → Kommo $15/user</span>
+          <span>Cal.com self-hosted $0 — 🟢: замена → SaaS $12/мес</span>
+          <span>Wazzup $0 — 🟢: убираем, используем Pyrofork</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 9. CH-06 Signal -->
+<div class="slide" data-layout="channel">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip">06 · Signal-based</span><span class="chip priority-2">P2</span></div>
+  <h2 style="margin-bottom:8px">Triggered outreach: signals как топливо для 01/02/05</h2>
+  <p class="desc-lg mb-14">Самый высокий reply rate среди outbound: 3-5× больше чем cold email. Не отдельный канал, а <strong>источник сигналов</strong> для email/LinkedIn/messengers.</p>
+  <div class="grid-3">
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-1 · Hiring Signal Tracker</div><div class="impl-cost">$165-190/мес</div></div>
+      <div class="impl-body">HH.ru API для российского рынка (native signal source) + LinkedIn jobs для глобального. 27 ключевых фраз в 3 тирах: 15 EN + 12 RU ("Marketing Analyst", "Head of Marketing Operations", «аналитик маркетинга» и т.д.). Когда компания публикует вакансию аналитика → это buying signal (нужен инструмент/консалтинг). Apollo enrichment контактов, Gemini 2.5 Flash генерирует 3-touch bilingual sequence, Instantly.ai отправляет, Telegram alert на Tier 1 ICP.</div>
+      <div class="impl-tools"><span class="tool-chip">HH.ru</span><span class="tool-chip">Apollo</span><span class="tool-chip">Gemini 2.5</span><span class="tool-chip">Instantly v2</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>HH.ru API free tier ОК; Apollo $49+, Instantly $30+</span><span>Gemini API key (AI Studio free tier)</span><span>27 ICP keywords — уточнить под сегмент</span><span>Sender email + DKIM/SPF/DMARC</span><span>Compliance: вакансия должна быть публичной</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Apollo $49/мес — <span class="ease-med">🟡 medium</span>: Apollo free 60 credits + Hunter free 25/мес</span><span>Instantly $30/мес — <span class="ease-easy">🟢 easy</span>: Gmail SMTP 500 emails/день бесплатно</span><span>Apify jobs scraper $49/мес — <span class="ease-easy">🟢 easy</span>: Patchright self-hosted $0</span><span>HH.ru API — бесплатно, уникальный RU источник без замены</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent-2">
+      <div class="impl-head"><div class="impl-name">impl-2 · Champion Tracker</div><div class="impl-cost impl-cost-2">$104-124/мес</div></div>
+      <div class="impl-body">Самый высокий reply rate из всех (25-40%): LeadIQ webhook ловит когда ваш прошлый клиент/контакт меняет работу. Apollo company enrichment + 0-10 ICP scoring (size 4pts + industry 4pts + country 2pts). Claude Haiku генерирует сообщение в формате JSON {subject, body} для email + Telegram DM variant. Gmail OAuth sender + HubSpot deal creation с тегом champion. Лучшая реализация для warm outbound — переиспользует существующие отношения.</div>
+      <div class="impl-tools"><span class="tool-chip">LeadIQ</span><span class="tool-chip">Apollo</span><span class="tool-chip">Claude Haiku</span><span class="tool-chip">Gmail OAuth</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>LeadIQ от $75/seat + настройка webhook'а</span><span>CRM-база прошлых клиентов (Kommo/HubSpot export)</span><span>Gmail OAuth + SCOPES подтверждение</span><span>Apollo paid plan для company enrichment</span><span>Работает только при 50+ прошлых контактах</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>LeadIQ $75+/seat — <span class="ease-hard">🔴 hard</span>: LinkedIn job alerts вручную (бесплатно, теряем автоматику)</span><span>Apollo $49/мес — <span class="ease-med">🟡 medium</span>: Apollo free 60 credits/мес достаточно при малом объёме</span><span>Gmail OAuth — <span class="ease-easy">🟢 easy</span>: бесплатно, только настроить SCOPES</span><span>HubSpot CRM free tier — <span class="ease-easy">🟢 easy</span>: бесплатно для small team</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-3 · AI Signal-to-Sequence</div><div class="impl-cost">$234-354/мес</div></div>
+      <div class="impl-body">Execution layer над impl-1 и impl-2: любой signal (hiring/champion/funding/technographic) → Apollo enrichment → language auto-detection (phone prefix, .ru domain, country) → Claude Haiku генерирует полный bilingual 5-touch sequence за один API call. Deploy: T0 Instantly email, T2 Telegram DM, T4 HeyReach LinkedIn. A/B split 50/50, prompt_review.py ежемесячный review, seed_signals.py для тестирования. Centralized orchestration.</div>
+      <div class="impl-tools"><span class="tool-chip">Claude Haiku</span><span class="tool-chip">Instantly</span><span class="tool-chip">HeyReach</span><span class="tool-chip">Celery</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Наличие работающих impl-1 и/или impl-2 (сигналы)</span><span>HeyReach ($79+) для LinkedIn T4</span><span>Instantly + Telegram bot уже настроены</span><span>Redis для Celery queues</span><span>Prompt'ы signal-type-specific — тюнинг 3-6 часов</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Instantly $30/мес — <span class="ease-easy">🟢 easy</span>: Gmail SMTP 500/день бесплатно</span><span>HeyReach $79/мес — <span class="ease-hard">🔴 hard</span>: ключевая функция LinkedIn T4, нет дешёвого аналога</span><span>Apollo $49/мес — <span class="ease-med">🟡 medium</span>: free 60 credits при малом сигнальном объёме</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="verdict">
+    <div class="verdict-title">★ Вердикт</div>
+    <div class="verdict-body"><strong>Неделя 1: impl-2</strong> — highest conversion rate (25-40% reply) от warm contacts. <strong>Неделя 2: impl-1</strong> hiring signal как evergreen источник. <strong>Месяц 2: impl-3</strong> как execution layer поверх обоих. Объединённый стек $400-570/мес даёт 3-5× выше conversion чем обычный cold email.</div>
+  </div>
+  <div class="grid-3 mt-12">
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Когда применять</div><div class="desc">Enterprise SaaS / consulting с длинным циклом. Есть база прошлых контактов 50+. Нужен «hot-first» подход.</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Комплементарные</div><div class="desc">Это <strong>не отдельный канал</strong>, а топливо для <strong>01/02/05</strong>. Работает всегда через них.</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">KPI / Timeline</div><div class="desc">Reply rate 15-40% (signal-based) vs 2-5% (cold) · Signal-to-reply: 24-48ч. Поток signals — зависит от ICP.</div></div>
+  </div>
+  <div class="card impl-card card-accent-2 mt-12">
+  <div class="impl-head">
+    <div class="impl-name">⚡ Ultra-Budget · Free Signals Stack (Signal-based Outreach)</div>
+    <div class="impl-cost impl-cost-2">$8-16/мес</div>
+  </div>
+  <div class="impl-body">Все ключевые источники сигналов бесплатны: HH.ru API (1000 req/день, найм → нужен аналитик-инструмент), LinkedIn Jobs через Patchright (free), ЕГРЮЛ (egrul.nalog.ru) + RusProfile через Crawlee для регистраций компаний, TechCrunch + vc.ru RSS для funding events. Обогащение: Apollo free 60 + Hunter free 25 + Prospeo free 75 = ~160 контактов/мес без оплаты. Visitor identification: собственный GA4 + ip-api.com (замена Leadfeeder $139, Warmly $850+, RB2B $99+). Отправка: Gmail SMTP free 500/день. Scoring сигналов через Gemini 2.5 Flash API (~$2-8/мес при разумном объёме). Без LeadIQ ($75), Apollo paid, Instantly — только free tier стек. При > 100 сигналов/день переходить на LeadIQ + Apollo.</div>
+  <div class="impl-tools">
+        <span class="tool-chip">HH.ru API</span>
+        <span class="tool-chip">Patchright (OSS)</span>
+        <span class="tool-chip">ЕГРЮЛ open data</span>
+        <span class="tool-chip">Apollo Free</span>
+        <span class="tool-chip">Gmail SMTP</span>
+        <span class="tool-chip">ip-api.com</span>
+  </div>
+  <div class="impl-bottom-grid">
+    <div class="impl-gaps">
+      <div class="impl-gaps-title">⚠ До prod</div>
+      <div class="impl-gaps-list">
+          <span>Visitor ID: ip-api.com — только IP → ASN, не company name</span>
+          <span>Apollo free 60 credits — быстро заканчивается при объёме</span>
+          <span>LinkedIn Jobs scraping через Patchright — ToS grey zone</span>
+          <span>ЕГРЮЛ — задержка данных 3-5 дней vs real-time в SPARK</span>
+          <span>Gmail 500/день лимит ограничивает outreach объём</span>
+      </div>
+    </div>
+    <div class="impl-costs">
+      <div class="impl-costs-title">💰 Из чего цена (без хостинга/LLM)</div>
+      <div class="impl-costs-list"></div>
+          <span>HH.ru API $0 — 🟢: официальный, бесплатный</span>
+          <span>ip-api.com free $0 — 🟢: 45 req/мин, замена → Warmly $850</span>
+          <span>Apollo free $0 — 🟢: 60 credits/мес</span>
+          <span>Gmail SMTP $0 — 🟢: 500/день лимит</span>
+          <span>Patchright self-hosted $0 — 🟡: ToS grey zone на LinkedIn</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 10. CH-07 SEO + AI -->
+<div class="slide" data-layout="channel">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip">07 · SEO + AI</span><span class="chip priority-2">P2</span></div>
+  <h2 style="margin-bottom:8px">SEO-контент: двойной стек Yandex + Google</h2>
+  <p class="desc-lg mb-14">Долгосрочная игра (3-6 мес до первых результатов). Yandex + Google — два разных SEO с разными правилами. AllPositions.ru закрыт (Nov 2024), мигрируем на Topvisor.</p>
+  <div class="grid-3">
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-1 · Dual-Market</div><div class="impl-cost">$424-544/мес</div></div>
+      <div class="impl-body">Параллельные lanes: EN для Google, RU для Yandex. Keys.so для русскоязычных ключей (Yandex-specific behavioral signals) + DataForSEO для Google. Claude Sonnet 4.6 пишет EN с E-E-A-T + GEO/AEO answer-first intro; RU-lane использует тот же Claude с специально настроенными русско-культурными промптами + Gemini 2.5 Pro fallback для fresh-генерации (соблюдение Yandex quality checklist). Dual WordPress (RU + EN) публикация + IndexNow + Yandex Webmaster submit. SE Ranking для rank tracking в обоих. 3 cron workflow: Monday keywords, Wednesday content, Friday report.</div>
+      <div class="impl-tools"><span class="tool-chip">DataForSEO</span><span class="tool-chip">Keys.so</span><span class="tool-chip">Claude Sonnet</span><span class="tool-chip">Gemini 2.5</span><span class="tool-chip">WordPress</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>DataForSEO API ($1/1k), Keys.so (~$43/мес)</span><span>Anthropic + Google AI API ключи</span><span>2 WordPress сайта с Yoast/RankMath</span><span>IndexNow key в корне сайта</span><span>Yandex Webmaster OAuth + GSC service account</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>DataForSEO API $100-200/мес — <span class="ease-med">🟡 medium</span>: Bing Search API free 1k/мес + SerpApi free 100/мес</span><span>Keys.so $43/мес — <span class="ease-hard">🔴 hard</span>: Yandex.Wordstat вручную, нет API-аналога для Runet</span><span>SE Ranking $55/мес — <span class="ease-med">🟡 medium</span>: Topvisor $18-30/мес (дешевле, Yandex+Google)</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent-2">
+      <div class="impl-head"><div class="impl-name">impl-2 · Technical Sentinel</div><div class="impl-cost impl-cost-2">$110-130/мес</div></div>
+      <div class="impl-body">Always-on технический SEO foundation. Screaming Frog Cloud API еженедельно сканирует сайт → issues классифицируются в P0/P1/P2/P3 → P0/P1 автофикс, P2 Telegram-алерт. Meta rewriter для позиций 5-15 (лучший CTR uplift): Claude генерирует better title+description, schema injector добавляет JSON-LD (Article/FAQPage/HowTo/Organization). IndexNow submit → Google Bing Yandex одновременно. Самый дешёвый foundation — запускать первым.</div>
+      <div class="impl-tools"><span class="tool-chip">Screaming Frog</span><span class="tool-chip">GSC API</span><span class="tool-chip">Yandex WM</span><span class="tool-chip">schema-dts</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Screaming Frog Cloud ($14-40/мес)</span><span>WordPress сайт с REST API включён</span><span>Yandex Webmaster верификация (метатег)</span><span>Google Search Console service account</span><span>30 дней runtime перед pSEO — стабилизировать сайт</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Screaming Frog Cloud $14-40/мес — <span class="ease-easy">🟢 easy</span>: SF Free (500 URLs) + Lighthouse CI via GitHub Actions $0</span><span>GSC API — <span class="ease-easy">🟢 easy</span>: бесплатно, прямой источник данных Google</span><span>Yandex Webmaster API — <span class="ease-easy">🟢 easy</span>: бесплатно, прямой источник Yandex</span><span>schema-dts (npm) — <span class="ease-easy">🟢 easy</span>: open-source от Google, $0</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-3 · Content Factory</div><div class="impl-cost">$576-676/мес</div></div>
+      <div class="impl-body">8-12 качественных статей/месяц: keyword cluster → DataForSEO + Semrush enrichment → SERP analysis + Firecrawl competitor extraction → Claude brief → Claude Sonnet 2000-3000 слов с answer-first GEO/AEO intro и FAQ для AI citation + gpt-image-1 featured image → Telegram approval gate (человек 10 мин review) → WordPress publish → IndexNow + Yandex Webmaster submit. Weekly report из GSC + Yandex Metrica.</div>
+      <div class="impl-tools"><span class="tool-chip">DataForSEO</span><span class="tool-chip">Semrush</span><span class="tool-chip">Claude Sonnet</span><span class="tool-chip">gpt-image-1</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Semrush Pro ($139+) или SE Ranking ($55+)</span><span>Firecrawl API ($20+)</span><span>Content editor для review approval gate</span><span>Brand voice guide + 3 референс статьи</span><span>Topvisor/Pixel Tools для Yandex tracking</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Semrush Pro $139/мес — <span class="ease-med">🟡 medium</span>: SE Ranking $55/мес или Google KW Planner + Ahrefs WT бесплатно</span><span>Firecrawl $20/мес — <span class="ease-easy">🟢 easy</span>: free 500 scrapes/мес достаточно для 8-12 статей</span><span>Topvisor $30-50/мес — <span class="ease-med">🟡 medium</span>: Yandex Webmaster position reports бесплатно (еженедельно)</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="verdict">
+    <div class="verdict-title">★ Вердикт</div>
+    <div class="verdict-body"><strong>Месяц 1: impl-2 Sentinel</strong> — самая дешёвая foundation, улучшает существующий SEO. <strong>Месяц 2: impl-3 Content Factory</strong> добавляет volume. <strong>Месяц 3: impl-1 RU lane</strong> для Yandex (если есть русский сайт). Combined $1200-1400/мес, но SEO окупается на 6-12 мес — это long-term инвестиция, не quick win.</div>
+  </div>
+  <div class="grid-3 mt-12">
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Когда применять</div><div class="desc">Есть сайт в продакшене (не в разработке). Готовность платить 6-12 мес до результата. Технический домен (конкуренция).</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Комплементарные</div><div class="desc"><strong>08 Content</strong> (source статей) · <strong>10 pSEO</strong> (масштаб страниц) · <strong>09 PPC</strong> (landing pages)</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">KPI / Timeline</div><div class="desc">Первые клики: 4-6 нед · Значимый трафик: 3-6 мес · GEO-cited articles: 20-40% от публикуемых.</div></div>
+  </div>
+  <div class="card impl-card card-accent-2 mt-12">
+  <div class="impl-head">
+    <div class="impl-name">⚡ Ultra-Budget · Free SEO Toolkit (SEO + AI Optimize)</div>
+    <div class="impl-cost impl-cost-2">$0-20/мес</div>
+  </div>
+  <div class="impl-body">SEO — единственный канал, где самые ценные инструменты по-настоящему бесплатны. Google Search Console API, Yandex Webmaster API, Yandex Metrica, Google Keyword Planner (с активным Ads аккаунтом), Ahrefs Webmaster Tools (для верифицированных сайтов), IndexNow (Yandex + Bing + Google одним запросом) — все $0. Контент: Claude (подписка) для EN+RU статей, Gemini 2.5 Flash free tier (1M токенов/день) для bulk-черновиков. CMS: WordPress + Yoast Free + RankMath Free + schema-dts. Technical: Screaming Frog Free (500 URLs) + Lighthouse CI через GitHub Actions. Единственная реальная статья расходов — VPS $5-10/мес для n8n. Без DataForSEO ($100-200), Keys.so ($43), Semrush ($139).</div>
+  <div class="impl-tools">
+        <span class="tool-chip">Google Search Console</span>
+        <span class="tool-chip">Yandex Webmaster API</span>
+        <span class="tool-chip">Ahrefs Webmaster Free</span>
+        <span class="tool-chip">IndexNow</span>
+        <span class="tool-chip">WordPress + Yoast</span>
+        <span class="tool-chip">Screaming Frog Free</span>
+  </div>
+  <div class="impl-bottom-grid">
+    <div class="impl-gaps">
+      <div class="impl-gaps-title">⚠ До prod</div>
+      <div class="impl-gaps-list">
+          <span>Screaming Frog Free — лимит 500 URLs, не подойдёт при > 500 страниц</span>
+          <span>SerpApi free — только 100 Google SERP/мес для spot checks</span>
+          <span>Нет Semrush/DataForSEO — keyword volume данные менее точны</span>
+          <span>Bing Search API free — 1000 calls/мес для keyword research</span>
+          <span>Ahrefs Webmaster — только данные своего сайта, не конкурентов</span>
+      </div>
+    </div>
+    <div class="impl-costs">
+      <div class="impl-costs-title">💰 Из чего цена (без хостинга/LLM)</div>
+      <div class="impl-costs-list"></div>
+          <span>GSC API $0 — 🟢: прямые данные Google</span>
+          <span>Yandex Webmaster API $0 — 🟢: прямые данные Yandex</span>
+          <span>IndexNow $0 — 🟢: индексация Google+Yandex+Bing</span>
+          <span>Screaming Frog Free $0 — 🟡: лимит 500 URLs</span>
+          <span>Gemini 2.5 Flash free tier $0 — 🟢: 1M tokens/день</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 11. CH-08 Content -->
+<div class="slide" data-layout="channel">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip">08 · Content Articles</span><span class="chip priority-2">P2</span></div>
+  <h2 style="margin-bottom:8px">Thought leadership: Habr, VC.ru, Medium, LinkedIn</h2>
+  <p class="desc-lg mb-14">Важно: <strong>Habr и VC.ru не имеют publishing API</strong>. Все 3 имплементации используют «manual queue pattern»: AI форматирует → Airtable → человек постит вручную за 15 мин.</p>
+  <div class="grid-3">
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-1 · Hybrid Editorial OS</div><div class="impl-cost">$880-1080/мес</div></div>
+      <div class="impl-body">3-tier система: Tier 1 — human pillar articles (2/мес, длинные глубокие), Tier 2 — AI cluster content (8-12/мес, keyword clusters), Tier 3 — repurposing engine (каждая статья → 6+ форматов). 7 Python agents: research (Perplexity + BuzzSumo + Firecrawl), writing (Claude Sonnet для EN и RU с языко-специфичным expert layer, Gemini 2.5 Pro для long-context edits), platform (6 форматов), publishing (WordPress + Buffer + Beehiiv + Medium), repurposing, russian_adapter (VK + Telegram + Habr/VC.ru queue), telegram_approval_bot. Самая качественная реализация, но требует бюджета и редактора.</div>
+      <div class="impl-tools"><span class="tool-chip">Claude Sonnet</span><span class="tool-chip">Gemini 2.5</span><span class="tool-chip">WordPress</span><span class="tool-chip">Buffer</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Content editor part-time (20+ ч/нед) для pillar</span><span>Perplexity Pro ($20), BuzzSumo ($199), Firecrawl ($20)</span><span>Buffer ($15+), Beehiiv ($49+)</span><span>WordPress сайт + SEO настройка</span><span>Brand voice guide + 3+ analysed benchmarks</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Content editor $500-700/мес — <span class="ease-hard">🔴 hard</span>: единственный незаменимый человек для Habr/VC.ru E-E-A-T</span><span>BuzzSumo $199/мес — <span class="ease-easy">🟢 easy</span>: Perplexity free 5/день + Brave Search API free 2k/мес</span><span>Beehiiv $49/мес — <span class="ease-easy">🟢 easy</span>: listmonk self-hosted $0 или Brevo free 300/день</span><span>Perplexity $20/мес — <span class="ease-easy">🟢 easy</span>: Perplexity free tier + Firecrawl free 500/мес</span><span>Buffer $15/мес — <span class="ease-easy">🟢 easy</span>: Buffer free (3 аккаунта) или VK API direct $0</span><span>Firecrawl $20/мес — <span class="ease-easy">🟢 easy</span>: free 500 scrapes/мес достаточно при 10 статьях/мес</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent-2">
+      <div class="impl-head"><div class="impl-name">impl-2 · Russian-First Stack</div><div class="impl-cost impl-cost-2">$180-230/мес</div></div>
+      <div class="impl-body">Оптимизировано под русский рынок с минимальной ценой. Claude Sonnet 4.6 генерирует RU drafts (1500-3000 слов) с детальными русско-культурными промптами → Claude re-pass в роли expert layer добавляет аналитические фреймворки (MECE, ROAS matrix), статистику с citations, реструктурирует в problem→solution→outcome. WordPress RU/EN dual publish → Dzen auto-sync через RSS → VK API auto-post → Telegram channel teaser с hook. Habr/VC.ru в Airtable queue с twice-weekly Telegram reminders. Keys.so для competitor content gap analysis.</div>
+      <div class="impl-tools"><span class="tool-chip">Claude Sonnet</span><span class="tool-chip">Keys.so</span><span class="tool-chip">VK API</span><span class="tool-chip">Airtable</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Anthropic API key (уже в стеке)</span><span>VK API access (access_token с правами)</span><span>WordPress установленный с REST API</span><span>Airtable base для manual queue</span><span>Habr/VC.ru аккаунты компании с кармой</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Keys.so $43/мес — <span class="ease-hard">🔴 hard</span>: единственный RU competitor content API, Yandex.Wordstat вручную</span><span>VK API — <span class="ease-easy">🟢 easy</span>: бесплатно, только токен нужен</span><span>Airtable free tier — <span class="ease-easy">🟢 easy</span>: бесплатно до 1200 записей, Google Sheets как альтернатива</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-3 · Repurposing Engine</div><div class="impl-cost">$189-219/мес</div></div>
+      <div class="impl-body">Самый быстрый запуск (Day 1) — работает над существующим контентом. Firecrawl скачивает статью → Claude extractor вытаскивает 3 аргумента, 5-10 stats, 3 фреймворка, 5 Q&A, 1 contrarian insight → format_generator генерирует 7 форматов за один API-call: LinkedIn post, Twitter thread, newsletter digest, Habr/VC.ru adaptation, Telegram teaser, Medium canonical, LinkedIn carousel. Buffer schedules LinkedIn+Twitter на B2B-optimal Tuesday/Thursday. Beehiiv newsletter draft, Medium canonical с link back.</div>
+      <div class="impl-tools"><span class="tool-chip">Firecrawl</span><span class="tool-chip">Claude Sonnet</span><span class="tool-chip">Buffer</span><span class="tool-chip">Beehiiv</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Существующая база статей (20+ желательно)</span><span>Firecrawl API ($20+), Claude API</span><span>Buffer ($15+) c LinkedIn + Twitter connections</span><span>Beehiiv newsletter setup + audience</span><span>Medium существующий account для canonical</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Firecrawl $20/мес — <span class="ease-easy">🟢 easy</span>: free 500 scrapes/мес хватит для 20+ статей в месяц</span><span>Buffer $15/мес — <span class="ease-easy">🟢 easy</span>: Buffer free (3 аккаунта) ограничен, direct API scripts $0</span><span>Beehiiv $49/мес — <span class="ease-easy">🟢 easy</span>: listmonk self-hosted $0 или Brevo free 300 emails/день</span><span>Medium — <span class="ease-easy">🟢 easy</span>: бесплатно (canonical публикация, не монетизация)</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="verdict">
+    <div class="verdict-title">★ Вердикт</div>
+    <div class="verdict-body"><strong>Неделя 1: impl-3</strong> — сразу работает на existing контенте, ROI за неделю. <strong>Месяц 2: impl-2</strong> если фокус на РФ (дешевле). <strong>Месяц 3: impl-1</strong> когда есть редактор и бюджет $1000+/мес. Habr/VC.ru auto-posting = ban аккаунта — используйте только manual queue.</div>
+  </div>
+  <div class="grid-3 mt-12">
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Когда применять</div><div class="desc">Expert-услуги (консалтинг, analytics) — thought leadership продаёт. Есть 2-3 уникальных POV.</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Комплементарные</div><div class="desc"><strong>07 SEO</strong> (ранжирование) · <strong>02 LinkedIn</strong> (distribution) · <strong>12 Referral</strong> (social proof через кейсы)</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">KPI / Timeline</div><div class="desc">1 статья → 6+ форматов · 20-50% impression uplift при repurposing · Habr/VC.ru views 2-20k/статья.</div></div>
+  </div>
+  <div class="card impl-card card-accent-2 mt-12">
+  <div class="impl-head">
+    <div class="impl-name">⚡ Ultra-Budget · Free Content Engine (Content Articles)</div>
+    <div class="impl-cost impl-cost-2">$0-50/мес</div>
+  </div>
+  <div class="impl-body">Весь стек заменяется бесплатными альтернативами. Research: Perplexity free 5 Pro searches/день + Brave Search API free 2000/мес + Ahrefs Webmaster Tools (verified domain). Контент: Claude (подписка, $0 marginal) — до 200k context window, отлично пишет по-русски. Изображения: Flux Pro 2 BFL API $3-20/мес (10-20 статей × featured image × $0.03-0.05). Newsletter: listmonk self-hosted $0 или Brevo free 300 emails/день. Social: Buffer Free (3 аккаунта) + VK API direct + Telegram Bot API. Очередь: Airtable free (1200 записей) для manual posting в Habr/VC.ru. Без Beehiiv ($49), Buffer Paid, BuzzSumo ($199). Потолок: ~15 статей/мес. При > 15 статей — апгрейд до Buffer Paid + Beehiiv.</div>
+  <div class="impl-tools">
+        <span class="tool-chip">Perplexity Free</span>
+        <span class="tool-chip">Brave Search API</span>
+        <span class="tool-chip">Flux Pro 2 BFL</span>
+        <span class="tool-chip">listmonk self-hosted</span>
+        <span class="tool-chip">Buffer Free</span>
+        <span class="tool-chip">Airtable Free</span>
+  </div>
+  <div class="impl-bottom-grid">
+    <div class="impl-gaps">
+      <div class="impl-gaps-title">⚠ До prod</div>
+      <div class="impl-gaps-list">
+          <span>Habr/VC.ru — нет API, обязателен manual posting (~15 мин/статья)</span>
+          <span>Perplexity free — 5 Pro searches/день, queue-управление обязательно</span>
+          <span>listmonk self-hosted — требует SMTP и VPS настройки</span>
+          <span>Buffer Free — только 3 аккаунта, нет аналитики</span>
+          <span>Flux Pro 2 BFL — нужен отдельный API ключ (не OpenAI)</span>
+      </div>
+    </div>
+    <div class="impl-costs">
+      <div class="impl-costs-title">💰 Из чего цена (без хостинга/LLM)</div>
+      <div class="impl-costs-list"></div>
+          <span>Flux Pro 2 BFL $3-20 — 🟢: $0.03/image, замена → Canva free</span>
+          <span>Buffer Free $0 — 🟢: 3 аккаунта, upgrade → $15/мес</span>
+          <span>Perplexity free $0 — 🟢: 5 Pro/день</span>
+          <span>Brevo free $0 — 🟢: 300 emails/день, замена → listmonk</span>
+          <span>Firecrawl free $0 — 🟢: 500 scrapes/мес</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 12. CH-09 PPC -->
+<div class="slide" data-layout="channel">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip">09 · PPC Search Ads</span><span class="chip priority-3">P3</span></div>
+  <h2 style="margin-bottom:8px">Контекстная реклама: Yandex Direct + Google Ads</h2>
+  <p class="desc-lg mb-14">Быстрый канал — первые лиды за 1-2 дня. Но требует рекламного бюджета ($1000+/мес). 3 подхода: orchestrator, custom microservice, Yandex-only start.</p>
+  <div class="grid-3">
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-1 · Hybrid Orchestrator</div><div class="impl-cost">$548/мес</div></div>
+      <div class="impl-body">87% автоматизация через n8n + Adalysis + Optmyzr для Google + Yandex Direct v5 API для РФ. Ежедневно: SQR pull обеих платформ, Claude Haiku классифицирует 50 terms/call (relevant/irrelevant/competitor), 85% confidence threshold — auto-add irrelevant negatives. Weekly CPA deviation alerts vs 14-day baseline. Monthly RSA copy generation для 3 personas × 2 platforms. CRM attribution: HubSpot Closed Won → Google Ads offline conv (GCLID), amoCRM → Yandex Metrica (YCLID).</div>
+      <div class="impl-tools"><span class="tool-chip">Optmyzr</span><span class="tool-chip">Adalysis</span><span class="tool-chip">Yandex Direct v5</span><span class="tool-chip">Claude</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Google Ads developer token (2-4 нед approval)</span><span>Optmyzr ($249+) + Adalysis ($149+)</span><span>Yandex Direct аккаунт + OAuth токен</span><span>GCLID capture на landing pages</span><span>Conversion actions offline в Google Ads UI</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Optmyzr $249/мес — <span class="ease-hard">🔴 hard</span>: замена Google Ads Scripts (free JS в UI, но ручная)</span><span>Adalysis $149/мес — <span class="ease-med">🟡 medium</span>: DataForSEO Ads API $50-100 + custom код</span><span>tapi-yandex-direct — <span class="ease-easy">🟢 easy</span>: open-source библиотека, бесплатно</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent-2">
+      <div class="impl-head"><div class="impl-name">impl-2 · Python Microservice</div><div class="impl-cost impl-cost-2">$125-175/мес</div></div>
+      <div class="impl-body">93% автоматизация через custom code: google-ads-python v30 + tapi-yandex-direct + Claude classifier. APScheduler: hourly CPA monitoring, daily negatives (8am), daily CRM sync (9am), weekly copy gen (Mon 10am), weekly Friday report. 8 PostgreSQL tables: campaigns, stats, SQR, negatives, offline conv, RSA copy, CPA alerts, audit log. Нет SaaS платы за Optmyzr — дешевле долгосрочно. Минус: требует DevOps + Python инженера.</div>
+      <div class="impl-tools"><span class="tool-chip">google-ads v30</span><span class="tool-chip">Yandex Direct</span><span class="tool-chip">APScheduler</span><span class="tool-chip">Postgres</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Google Ads developer token</span><span>Python 3.12 + PostgreSQL managed</span><span>Cron через Docker / systemd</span><span>Slack + Telegram для alerts</span><span>DevOps для монинторинга scheduler uptime</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>google-ads-python v30 — <span class="ease-easy">🟢 easy</span>: open-source Google SDK, бесплатно</span><span>tapi-yandex-direct — <span class="ease-easy">🟢 easy</span>: open-source библиотека, бесплатно</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-3 · Yandex-First n8n</div><div class="impl-cost">$55-110/мес</div></div>
+      <div class="impl-body">84% автоматизация, самый быстрый запуск (2-3 недели). Только Yandex Direct — без approval'а Google. Native Yandex Direct API v5 (нет official TS SDK — HTTP JSON-RPC). Daily CPA/CTR deviation checks с tiered Telegram alerts (WARNING/CRITICAL). Weekly SQR → Claude classify (85% conf) → auto-add irrelevant negatives. amoCRM webhook «deal stage changed» → Yandex Metrica offline conversion + monthly CAC recalibration. Monthly Claude RSA для 3 B2B personas → upload as paused ads для human review.</div>
+      <div class="impl-tools"><span class="tool-chip">Yandex Direct v5</span><span class="tool-chip">amoCRM</span><span class="tool-chip">Yandex Metrica</span><span class="tool-chip">Telegram</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Yandex Direct аккаунт с OAuth (ЕГРЮЛ требуется)</span><span>Yandex Metrica goals configured</span><span>amoCRM с yclid custom field + webhook</span><span>Рекламный бюджет ₽30 000+/мес</span><span>Google Ads можно добавить позже через impl-1/2</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Yandex Direct v5 API — <span class="ease-easy">🟢 easy</span>: официальный free API, оплата только рекламы</span><span>amoCRM $15/user/мес — <span class="ease-easy">🟢 easy</span>: бесплатный 14-day trial, потом Bitrix24 free</span><span>Telegram Bot API — <span class="ease-easy">🟢 easy</span>: полностью бесплатно</span><span>Рекламный бюджет ₽30k+ — <span class="ease-hard">🔴 hard</span>: основная статья, нет дешёвой замены</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="verdict">
+    <div class="verdict-title">★ Вердикт</div>
+    <div class="verdict-body"><strong>Запуск — impl-3</strong> (Yandex-first, $55-110/мес, 2-3 нед). <strong>Месяц 2+: impl-1</strong> если хочется Google (пока Google Ads token approving). <strong>impl-2</strong> только если есть devops + хочется полный data ownership. Marin Software закрыт (Apr 2025) — исторические гайды игнорировать.</div>
+  </div>
+  <div class="grid-3 mt-12">
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Когда применять</div><div class="desc">Есть рекл. бюджет ₽30k+/мес. Сайт с конверсионной формой. Услуги с чётким search intent («маркетинговая аналитика»).</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Комплементарные</div><div class="desc"><strong>07 SEO / 10 pSEO</strong> (landing pages) · <strong>04 Ads</strong> (retargeting не-конвертированных) · <strong>05 TG/WA</strong> (обработка lead-ов)</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">KPI / Timeline</div><div class="desc">CPC ₽30-300 · CPL ₽1 000-8 000 · Первые лиды — 1-3 дня · ROMI оптимизация 4-8 нед.</div></div>
+  </div>
+  <div class="card impl-card card-accent-2 mt-12">
+  <div class="impl-head">
+    <div class="impl-name">⚡ Ultra-Budget · Native Platform + Google Ads Scripts (PPC)</div>
+    <div class="impl-cost impl-cost-2">$24-47/мес + ad spend</div>
+  </div>
+  <div class="impl-body">Полный PPC stack без Optmyzr ($249) и Adalysis ($149): Google Ads Scripts (free JavaScript прямо внутри Google Ads UI) заменяют automated rule engine. google-ads-python v30 + tapi-yandex-direct — open-source библиотеки без платы за использование. Keyword research: Google Ads Keyword Planner (free с активным аккаунтом) + Yandex Wordstat. Conversion tracking: GA4 + Yandex Metrica + custom Python GCLID upload для offline conversions. CRM: amoCRM 14-day trial → Bitrix24 Free (12 пользователей). Reporting: Looker Studio + Google Sheets. Ограничения: 10-15 часов ручного review/мес дополнительно, нет cross-platform unified view. Реклама $1000+/мес — отдельно от этих $24-47. Апгрейд → Adalysis при > $5000/мес ad spend.</div>
+  <div class="impl-tools">
+        <span class="tool-chip">Google Ads Scripts</span>
+        <span class="tool-chip">google-ads-python v30</span>
+        <span class="tool-chip">tapi-yandex-direct</span>
+        <span class="tool-chip">GA4 + Metrica</span>
+        <span class="tool-chip">Looker Studio</span>
+        <span class="tool-chip">Bitrix24 Free</span>
+  </div>
+  <div class="impl-bottom-grid">
+    <div class="impl-gaps">
+      <div class="impl-gaps-title">⚠ До prod</div>
+      <div class="impl-gaps-list">
+          <span>Google Ads Dev Token — approval 2-4 нед, нужна реальная компания</span>
+          <span>Нет cross-platform unified view (ручная сводка)</span>
+          <span>Google Ads Scripts — только JavaScript, нет Python</span>
+          <span>Yandex Direct API — нет официального Python клиента v5 у Яндекса</span>
+          <span>Offline conversions upload — custom Python без auto-retry</span>
+      </div>
+    </div>
+    <div class="impl-costs">
+      <div class="impl-costs-title">💰 Из чего цена (без хостинга/LLM)</div>
+      <div class="impl-costs-list"></div>
+          <span>google-ads-python v30 $0 — 🟢: официальная Google библиотека</span>
+          <span>tapi-yandex-direct $0 — 🟢: open-source</span>
+          <span>GA4 + Metrica $0 — 🟢: бесплатная аналитика</span>
+          <span>Bitrix24 Free $0 — 🟢: 12 users, upgrade → amoCRM $15</span>
+          <span>Рекламный бюджет $1000+ — 🔴: отдельно, без него нет лидов</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 13. CH-10 pSEO -->
+<div class="slide" data-layout="channel">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip">10 · Programmatic SEO</span><span class="chip priority-3">P3</span></div>
+  <h2 style="margin-bottom:8px">Массовая генерация SEO-страниц</h2>
+  <p class="desc-lg mb-14">Высокий риск: Google Scaled Content Abuse penalty + Yandex дорвеи. Запускать только с уникальными данными — не шаблон+AI.</p>
+  <div class="grid-3">
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-1 · Hugo + Gemini Flash</div><div class="impl-cost">$49-79/мес</div></div>
+      <div class="impl-body">Самый быстрый билд (10 000 страниц за &lt;1 секунду): Hugo zero-JS SSG (идеально для Yandex) + Gemini 2.5 Flash (самый дешёвый AI под volume, 1M tokens context) генерирует контент пакетно. Pre-seeded 200 Hugo страниц: 20 industries × 10 metrics. 3 n8n workflows: content generator → quality gate (word count, dupe slugs, placeholders) → Git commit → Netlify deploy; IndexNow submission (Yandex + Bing); weekly Yandex Webmaster + Metrica monitoring → Telegram. Дёшево, быстро — $0.002-0.005 за страницу.</div>
+      <div class="impl-tools"><span class="tool-chip">Hugo</span><span class="tool-chip">Gemini 2.5 Flash</span><span class="tool-chip">IndexNow</span><span class="tool-chip">Netlify</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Google AI API key (AI Studio, free tier достаточен на старт)</span><span>Git repo + Netlify/Vercel account</span><span>IndexNow key в корне сайта</span><span>Data CSV/YAML с реальными benchmarks (не шаблоны!)</span><span>30 дней Technical SEO Sentinel перед scale</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Hugo SSG — <span class="ease-easy">🟢 easy</span>: open-source, 10 000 страниц/сек, бесплатно</span><span>IndexNow — <span class="ease-easy">🟢 easy</span>: официальный протокол Yandex+Bing, бесплатно</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent-2">
+      <div class="impl-head"><div class="impl-name">impl-2 · WordPress Hybrid</div><div class="impl-cost impl-cost-2">$159-269/мес</div></div>
+      <div class="impl-body">Для WordPress-сайтов: custom post type «pseo_page» + REST API. Keyword discovery через DataForSEO (Google + Yandex) с intent/page-type classification. Claude Sonnet генерирует 700-1500 слов с реальной статистикой, internal links, FAQ HTML, Article+FAQPage JSON-LD. 6-check quality gate перед publish. Progressive scaling: GSC indexing rate &lt; 70% → pause publishing; 70-85% → maintain; ≥85% → double batch. Разумный баланс цена/качество/контроль.</div>
+      <div class="impl-tools"><span class="tool-chip">WordPress CPT</span><span class="tool-chip">DataForSEO</span><span class="tool-chip">Claude</span><span class="tool-chip">GSC API</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>WordPress 6+ с mu-plugins доступом</span><span>DataForSEO API + Anthropic API</span><span>GSC service account + site verified</span><span>Dataset с уникальным content per keyword</span><span>Progressive scaling logic — ровно 30 дней cool-down после первого batch</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>DataForSEO $50-100/мес — <span class="ease-med">🟡 medium</span>: замена SerpApi free 100/мес (медленнее, лимиты)</span><span>GSC API — <span class="ease-easy">🟢 easy</span>: официальный Google API, бесплатно</span><span>Dataset уникальных данных — <span class="ease-hard">🔴 hard</span>: главный барьер, нет дешёвой замены</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-3 · Astro + Benchmarks</div><div class="impl-cost">$106-175/мес</div></div>
+      <div class="impl-body">Самая penalty-resistant реализация: Astro v5 SSG + PostgreSQL с 500 предзаполненными benchmark'ами (20 industries × 10 metrics) из реальных отчётов G2/Gartner/Forrester 2025. Каждая страница содержит <strong>уникальные данные</strong> (не шаблон) → moat против Google Scaled Content Abuse penalty + Yandex дорвеи. Claude генерирует 300-word analysis per page. JSON-LD BenchmarkStudy + Article + FAQPage schemas. IndexNow + Yandex Webmaster monitoring.</div>
+      <div class="impl-tools"><span class="tool-chip">Astro v5</span><span class="tool-chip">Postgres</span><span class="tool-chip">Firecrawl</span><span class="tool-chip">Claude</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Уникальный датасет benchmarks собрать (самая большая работа)</span><span>Vercel/Netlify для Astro deployment</span><span>Anthropic API + Firecrawl для enrichment</span><span>DNS setup для canonical URLs</span><span>Monthly data refresh process</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Firecrawl $20-40/мес — <span class="ease-med">🟡 medium</span>: замена Playwright self-hosted (бесплатно, но сложнее)</span><span>Уникальный датасет (one-time) — <span class="ease-hard">🔴 hard</span>: G2/Gartner/Forrester данные требуют времени</span><span>Astro v5 SSG — <span class="ease-easy">🟢 easy</span>: open-source, бесплатно</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="verdict">
+    <div class="verdict-title">★ Вердикт</div>
+    <div class="verdict-body"><strong>Только impl-3</strong> безопасен для долгосрочного SEO — остальные риск penalty. impl-3 уникальный data asset = моат, не копируется конкурентами. impl-1/impl-2 OK только для временных lead magnets (&lt;1000 страниц). Никогда не делайте pSEO без impl-2 Technical Sentinel уже работающего 30+ дней.</div>
+  </div>
+  <div class="grid-3 mt-12">
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Когда применять</div><div class="desc">Есть уникальный датасет (benchmarks, цены, сравнения). НЕ применять: без данных — 100% penalty риск.</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Комплементарные</div><div class="desc"><strong>07 SEO Sentinel</strong> (обязательная база 30 дней) · <strong>08 Content</strong> (hub pages) · <strong>09 PPC</strong> (bid на pSEO URL)</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">KPI / Timeline</div><div class="desc">Индексация 70%+ страниц за 8 нед · Long-tail traffic через 3-6 мес · 1 lead на 500-2000 страниц.</div></div>
+  </div>
+  <div class="card impl-card card-accent-2 mt-12">
+  <div class="impl-head">
+    <div class="impl-name">⚡ Ultra-Budget · Hugo + Gemini Flash Free (Programmatic SEO)</div>
+    <div class="impl-cost impl-cost-2">$0-10/мес</div>
+  </div>
+  <div class="impl-body">Самый дешёвый канал: Cloudflare Pages или Vercel free forever hosting ($0) + Hugo SSG (10 000 страниц за < 1 секунду сборки) или Astro v5 — оба open-source. AI контент: Gemini 2.5 Flash free tier (1500 requests/день — хватит на сотни страниц/день). Индексация: Google Indexing API + IndexNow + Yandex Webmaster API — все бесплатно. База данных: Supabase free 500MB или SQLite локально. Критическое предупреждение: нужен РЕАЛЬНЫЙ уникальный датасет — benchmark числа, отраслевые данные, кейсы. Template + AI без уникальных данных = Google Scaled Content Abuse penalty + Yandex дорвеи деиндексация. Бесплатные источники: Kaggle, Wikipedia API, data.gov, Rosstat, G2 scraping через Firecrawl free.</div>
+  <div class="impl-tools">
+        <span class="tool-chip">Hugo SSG</span>
+        <span class="tool-chip">Cloudflare Pages</span>
+        <span class="tool-chip">Gemini 2.5 Flash Free</span>
+        <span class="tool-chip">IndexNow</span>
+        <span class="tool-chip">Google Indexing API</span>
+        <span class="tool-chip">Supabase Free</span>
+  </div>
+  <div class="impl-bottom-grid">
+    <div class="impl-gaps">
+      <div class="impl-gaps-title">⚠ До prod</div>
+      <div class="impl-gaps-list">
+          <span>Уникальный датасет обязателен — без него penalty Google/Yandex</span>
+          <span>Gemini 2.5 Flash free — rate limits при > 1500 req/день</span>
+          <span>Cloudflare/Vercel free — нет server-side rendering</span>
+          <span>simhash-py dedup — обязательно перед публикацией</span>
+          <span>Нет Semrush/DataForSEO — keyword research менее точен</span>
+      </div>
+    </div>
+    <div class="impl-costs">
+      <div class="impl-costs-title">💰 Из чего цена (без хостинга/LLM)</div>
+      <div class="impl-costs-list"></div>
+          <span>Cloudflare Pages $0 — 🟢: free forever CDN hosting</span>
+          <span>Hugo/Astro $0 — 🟢: open-source SSG</span>
+          <span>Gemini 2.5 Flash free $0 — 🟢: 1500 req/день</span>
+          <span>Supabase free $0 — 🟢: 500MB, upgrade → paid при росте</span>
+          <span>IndexNow $0 — 🟢: Yandex+Bing+Google indexing</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 14. CH-11 Local SEO -->
+<div class="slide" data-layout="channel">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip">11 · Local SEO</span><span class="chip priority-3">P3</span></div>
+  <h2 style="margin-bottom:8px">Карты: Yandex Business, 2GIS, Google Business Profile</h2>
+  <p class="desc-lg mb-14">Важно для офисных услуг. GBP v4 API <strong>deprecated</strong> → v1. Yext/Uberall НЕ поддерживают Yandex/2GIS — отдельный стек для РФ.</p>
+  <div class="grid-3">
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-1 · OTTO + RocketData</div><div class="impl-cost">$302-414/мес</div></div>
+      <div class="impl-body">Полный стек: Search Atlas OTTO (лучший GBP autonomous agent) + n8n + RocketData (единственная платформа покрывающая Yandex Business + 2GIS + GBP + 15 русских каталогов одной NAP). 4 workflows: Yandex review auto-respond (Claude RU), Yandex posts Tue+Fri, weekly report Metrica → Telegram+Sheets, amoCRM deal-close → 7-day delay → SMSC review request (SMS + цена per SMS). MyReviews/Revvy для unified monitoring.</div>
+      <div class="impl-tools"><span class="tool-chip">OTTO SEO</span><span class="tool-chip">RocketData</span><span class="tool-chip">Claude</span><span class="tool-chip">SMSC.ru</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Yandex Business claim + OAuth2 flow (manual)</span><span>RocketData subscription (₽8000+)</span><span>Search Atlas OTTO ($99/мес)</span><span>SMSC.ru аккаунт + bulk pricing (~0.5₽/SMS)</span><span>amoCRM deal pipeline с close date trigger</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Search Atlas OTTO $99/мес — <span class="ease-hard">🔴 hard</span>: лучший GBP autonomous agent, нет дешёвого аналога</span><span>RocketData ₽8 000/мес (~$90) — <span class="ease-hard">🔴 hard</span>: единственная платформа с Yandex+2GIS+GBP вместе</span><span>SMSC.ru ₽15-500/мес — <span class="ease-easy">🟢 easy</span>: SMS API по-рублёво, самый дешёвый вариант в РФ</span><span>amoCRM $15/user — <span class="ease-easy">🟢 easy</span>: Bitrix24 free 12 users как замена</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent-2">
+      <div class="impl-head"><div class="impl-name">impl-2 · SE Ranking + n8n</div><div class="impl-cost impl-cost-2">$100-125/мес</div></div>
+      <div class="impl-body">Самый дешёвый вариант с Yandex rank tracking (SE Ranking — единственный affordable tool с нативной поддержкой Yandex ranking). GBP posts (Claude generates B2B post) + Yandex posts + reviews auto-respond (4-5★ auto, 1-3★ Telegram alert с AI draft). CRM webhook → 7-day delay → SMSC SMS review request. Weekly digest из Metrica в Telegram. GBP v1 API (v4 deprecated) с правильным endpoint mybusinessreviews.googleapis.com.</div>
+      <div class="impl-tools"><span class="tool-chip">SE Ranking</span><span class="tool-chip">GBP v1</span><span class="tool-chip">Yandex Business</span><span class="tool-chip">SMSC.ru</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>SE Ranking ($55+/мес)</span><span>GBP OAuth (Google Cloud Console)</span><span>Yandex Business claim + OAuth manual</span><span>SMSC балансcode</span><span>Response templates prepared в RU/EN</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>SE Ranking $55/мес — <span class="ease-med">🟡 medium</span>: единственный affordable с нативным Yandex rank tracking</span><span>SMSC.ru ₽15-500/мес — <span class="ease-easy">🟢 easy</span>: самый дешёвый SMS в РФ, per-SMS оплата</span><span>GBP v1 API — <span class="ease-easy">🟢 easy</span>: официальный Google API, бесплатно</span><span>Yandex Business API — <span class="ease-easy">🟢 easy</span>: официальный API, бесплатно</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-3 · Semrush + Yandex Bridge</div><div class="impl-cost">$175-210/мес</div></div>
+      <div class="impl-body">Для команд, уже использующих Semrush. Semrush Local AI Agent для GBP + n8n кастомный мост на Yandex Business API (custom — нет нативной интеграции). Claude RU responses, monthly NAP audit через Semrush Local API, weekly unified report. Если Semrush уже в стеке — минимум нового софта.</div>
+      <div class="impl-tools"><span class="tool-chip">Semrush Local</span><span class="tool-chip">Yandex API</span><span class="tool-chip">Claude Haiku</span><span class="tool-chip">Sheets</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>Semrush Pro+ ($139+) с Local add-on</span><span>Yandex Business OAuth manual</span><span>Custom n8n bridge workflow нужно дописать</span><span>Template пакета ответов в RU/EN</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Semrush Pro $139/мес — <span class="ease-hard">🔴 hard</span>: если уже в стеке, cost бесплатный; иначе очень дорого</span><span>Yandex Business API — <span class="ease-easy">🟢 easy</span>: официальный API, бесплатно</span><span>Google Sheets — <span class="ease-easy">🟢 easy</span>: бесплатно, все отчёты через API</span><span>n8n bridge custom workflow — <span class="ease-med">🟡 medium</span>: нет готового, нужна разработка ~8 часов</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="verdict">
+    <div class="verdict-title">★ Вердикт</div>
+    <div class="verdict-body"><strong>Budget-limited — impl-2</strong> ($100-125/мес, всё необходимое). <strong>Multi-location + scale — impl-1</strong> (RocketData единственный вариант с унифицированным NAP). <strong>Already Semrush — impl-3</strong>. Не применимо для pure-SaaS B2B без физического офиса.</div>
+  </div>
+  <div class="grid-3 mt-12">
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Когда применять</div><div class="desc">Физический офис в Москве/СПб или других городах. Клиенты ищут через карты. Многоофисная сеть.</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Комплементарные</div><div class="desc"><strong>07 SEO</strong> (локальные ключи) · <strong>09 PPC</strong> (geo-targeted) · <strong>04 Ads</strong> (VK гео-таргетинг)</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">KPI / Timeline</div><div class="desc">GBP views +30-50% за 8 нед · Reviews 5+/мес · Trust score 4.5+ · Первые звонки с карт — 2-3 нед.</div></div>
+  </div>
+  <div class="card impl-card card-accent-2 mt-12">
+  <div class="impl-head">
+    <div class="impl-name">⚡ Ultra-Budget · Free Native APIs (Local SEO)</div>
+    <div class="impl-cost impl-cost-2">$8-18/мес</div>
+  </div>
+  <div class="impl-body">GBP API v1, Yandex Business API, 2GIS Places API — все официальные и бесплатные. Платные платформы (RocketData ₽8000/мес, Semrush Local $139, Search Atlas OTTO $99) — просто UI-обёртки над этими же API. Python поллер проверяет новые отзывы каждые 2 часа, Telegram-бот отправляет отзыв + AI-черновик ответа менеджеру на approve. Claude drafts: при небольшом объёме (до 30-50 отзывов/мес) хватает подписки, API не нужен. SMS запросы отзывов: SMSC.ru ₽15-100/мес (≈30-200 SMS). Rank tracking: SerpApi free 100 запросов/мес (5 ключей × еженедельно). Zoon/Flamp — нет API, ручная ежеквартальная проверка NAP. Апгрейд → RocketData при > 3 локаций.</div>
+  <div class="impl-tools">
+        <span class="tool-chip">GBP API v1</span>
+        <span class="tool-chip">Yandex Business API</span>
+        <span class="tool-chip">2GIS Places API</span>
+        <span class="tool-chip">SMSC.ru</span>
+        <span class="tool-chip">SerpApi Free</span>
+        <span class="tool-chip">Telegram Bot</span>
+  </div>
+  <div class="impl-bottom-grid">
+    <div class="impl-gaps">
+      <div class="impl-gaps-title">⚠ До prod</div>
+      <div class="impl-gaps-list">
+          <span>Zoon/Flamp — нет API, только ручная проверка (quarterly)</span>
+          <span>SerpApi free — только 100 queries/мес, для ≤ 5 ключей</span>
+          <span>2GIS API — ограниченный доступ к review management</span>
+          <span>NAP sync — ручная через native UI, не автоматическая</span>
+          <span>Масштаб > 3 локаций — требует RocketData или ручного труда</span>
+      </div>
+    </div>
+    <div class="impl-costs">
+      <div class="impl-costs-title">💰 Из чего цена (без хостинга/LLM)</div>
+      <div class="impl-costs-list"></div>
+          <span>GBP API v1 $0 — 🟢: официальный, бесплатный</span>
+          <span>Yandex Business API $0 — 🟢: официальный</span>
+          <span>2GIS Places API $0 — 🟢: базовый доступ бесплатен</span>
+          <span>SMSC.ru ₽15-100 — 🟢: замена → ручные SMS</span>
+          <span>SerpApi free $0 — 🟢: 100 req/мес для spot checks</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 15. CH-12 Referral -->
+<div class="slide" data-layout="channel">
+  <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><span class="chip">12 · Referral Programs</span><span class="chip priority-3">P3</span></div>
+  <h2 style="margin-bottom:8px">B2B партнёрские программы и выплаты</h2>
+  <p class="desc-lg mb-14">Запускать только после 20+ довольных клиентов и NPS &gt; 50. Партнёры не продадут продукт, который не продаётся сам.</p>
+  <div class="grid-3">
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-1 · Refferq OSS</div><div class="impl-cost">$35-45/мес fixed</div></div>
+      <div class="impl-body">Self-hosted open source стек для полного data ownership. Prisma schema: 7 моделей (Affiliate, Conversion, Payout, Notification, AnalyticsSnapshot). Payout service TypeScript (~700 строк): router по валюте — RUB → YooKassa API (HTTP Basic Auth + Idempotence-Key), USD/EUR → Stripe Connect transfers, other → Wise 3-step quote→transfer→fund. HMAC webhook verification, Prisma migrations. Tracking pixel с UTM persistence, window.Refferq global API. Fixed monthly cost + transaction fees.</div>
+      <div class="impl-tools"><span class="tool-chip">Refferq</span><span class="tool-chip">Stripe Connect</span><span class="tool-chip">YooKassa</span><span class="tool-chip">Wise</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>PostgreSQL managed + Docker host</span><span>Stripe Connect verification (1-2 недели)</span><span>YooKassa Shop ID + Secret + верификация</span><span>Wise Business account с API access</span><span>Legal: партнёрский T&amp;C, commission structure</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>Refferq self-hosted — <span class="ease-easy">🟢 easy</span>: open-source код бесплатно, только инфра</span><span>Stripe/YooKassa/Wise — <span class="ease-easy">🟢 easy</span>: per-transaction комиссии, нет monthly fee</span><span>Stripe Connect 0.25% per payout — <span class="ease-med">🟡 medium</span>: Wise ~0.6% дешевле для EUR/USD</span><span>YooKassa выплаты 3% — <span class="ease-med">🟡 medium</span>: стандарт РФ, дешевле нет для RUB payout</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent-2">
+      <div class="impl-head"><div class="impl-name">impl-2 · FirstPromoter + Make.com</div><div class="impl-cost impl-cost-2">$193-213/мес</div></div>
+      <div class="impl-body">No-code dual-market. FirstPromoter (платформа) + Make.com (оркестрация). 3 сценария: New affiliate routing — RU → amoCRM + Telegram, Global → HubSpot + email; Conversion → create deal в обеих CRM параллельно; RU payout → YooKassa Payout API через HTTP модуль с idempotency key. 3 tier commissions (20/25/30%), 90-day cookie, 18-point attribution. Setup wizard с 7 валидаторами интеграций. Запуск 1-2 недели через UI.</div>
+      <div class="impl-tools"><span class="tool-chip">FirstPromoter</span><span class="tool-chip">Make.com</span><span class="tool-chip">HubSpot</span><span class="tool-chip">amoCRM</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>FirstPromoter ($49+/мес) + Make.com Core ($9+)</span><span>HubSpot + amoCRM custom fields + pipelines</span><span>YooKassa merchant verified</span><span>Telegram channel создать для RU партнёров</span><span>Slack для ops alerts</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>FirstPromoter $49+/мес — <span class="ease-med">🟡 medium</span>: замена Refferq self-hosted (бесплатно, но нужен разработчик)</span><span>Make.com Core $9+/мес — <span class="ease-easy">🟢 easy</span>: n8n self-hosted бесплатно на Hetzner</span><span>HubSpot Pro $45+/мес — <span class="ease-med">🟡 medium</span>: HubSpot Free CRM базовый или Notion CRM</span><span>amoCRM $15/user/мес — <span class="ease-easy">🟢 easy</span>: Bitrix24 free 12 users как замена</span><span>YooKassa merchant fees — <span class="ease-med">🟡 medium</span>: 3% с выплат, стандарт РФ для B2B</span><span>Telegram + Slack — <span class="ease-easy">🟢 easy</span>: оба бесплатны для базовых ops нотификаций</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card impl-card card-accent">
+      <div class="impl-head"><div class="impl-name">impl-3 · n8n + YooKassa RU</div><div class="impl-cost">$20-40/мес</div></div>
+      <div class="impl-body">Самый дешёвый вариант для чисто русского рынка. n8n + YooKassa + amoCRM + Telegram. 4 workflows: Partner onboarding (generates RU-CITY-ID ref code, QR via qrserver.com API, Resend welcome email), Referral tracking (ref capture → amoCRM lead with tag), Reward fulfillment (amoCRM deal closed → 15/17/20% commission calc → YooKassa payout), Monthly leaderboard (1st of month → TOP 10 в Telegram channel с 🥇🥈🥉). Landing page с honeypot spam protection. TEST_MODE=1 safe default.</div>
+      <div class="impl-tools"><span class="tool-chip">YooKassa</span><span class="tool-chip">amoCRM</span><span class="tool-chip">Telegram Bot</span><span class="tool-chip">Resend</span></div>
+      <div class="impl-bottom-grid">
+        <div class="impl-gaps">
+          <div class="impl-gaps-title">⚠ До prod</div>
+          <div class="impl-gaps-list"><span>YooKassa verified (юр лицо или ИП)</span><span>amoCRM deal pipeline + webhook</span><span>Telegram bot @BotFather + партнёрский channel</span><span>Landing page hosted (любой static host)</span><span>Resend key ($0 free tier до 3k emails/мес)</span></div>
+        </div>
+        <div class="impl-costs">
+          <div class="impl-costs-title">💰 Из чего цена · как снизить</div>
+          <div class="impl-costs-list"><span>YooKassa 3% per payout — <span class="ease-med">🟡 medium</span>: стандарт РФ, дешевле нет для RUB выплат партнёрам</span><span>Resend free до 3k emails/мес — <span class="ease-easy">🟢 easy</span>: полностью бесплатно для умеренного объёма</span><span>Telegram Bot API — <span class="ease-easy">🟢 easy</span>: бесплатно, leaderboard + нотификации</span><span>amoCRM $15/user — <span class="ease-easy">🟢 easy</span>: Bitrix24 free 12 users как полноценная замена</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="verdict">
+    <div class="verdict-title">★ Вердикт</div>
+    <div class="verdict-body"><strong>РФ-only — impl-3</strong> ($20-40/мес, абсолютный минимум). <strong>Global + data ownership — impl-1</strong> (self-hosted, полный контроль). <strong>Enterprise no-code — impl-2</strong> если нет разработчика. Никогда не запускать Referral на ранней стадии — стрижка dull кос'ами, не создаёт пользы для партнёров.</div>
+  </div>
+  <div class="grid-3 mt-12">
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Когда применять</div><div class="desc">20+ довольных клиентов, NPS &gt; 50, validated pricing. Последний канал, не первый.</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Комплементарные</div><div class="desc"><strong>08 Content</strong> (case studies партнёров) · <strong>02 LinkedIn</strong> (recruit) · <strong>05 TG/WA</strong> (партнёрский канал)</div></div>
+    <div class="card card-sm card-muted"><div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">KPI / Timeline</div><div class="desc">10-30% оборота через партнёров за 6 мес · CAC в 2-3× ниже outbound · Конверсия warm &gt; 25%.</div></div>
+  </div>
+  <div class="card impl-card card-accent-2 mt-12">
+  <div class="impl-head">
+    <div class="impl-name">⚡ Ultra-Budget · Refferq OSS (Referral Programs)</div>
+    <div class="impl-cost impl-cost-2">$6/мес + transaction fees</div>
+  </div>
+  <div class="impl-body">Refferq — MIT-licensed TypeScript платформа (Next.js 15 + Prisma + PostgreSQL): 38+ REST эндпоинтов, JWT auth, HMAC-SHA256 подписанные webhooks, real-time conversion tracking. Хостинг: Hetzner CX11 €4.51 ($5-6/мес) — и n8n, и Postgres, и Metabase. Альтернатива: n8n + Supabase free (3-table schema) без кода на TypeScript — 3-5 дней настройки. Ссылки: Dub.co free (25 000 clicks/мес) или Shlink self-hosted $0. Дашборды: Metabase OSS на том же VPS. Уведомления: Resend free 3000 emails/мес + Telegram Bot API. QR: qrserver.com free без API ключа. Выплаты: YooKassa 3% с выплаты (RU), Stripe Connect 0.25% (global), Wise ~0.6% (international) — фиксированного monthly fee нет.</div>
+  <div class="impl-tools">
+        <span class="tool-chip">Refferq OSS</span>
+        <span class="tool-chip">Dub.co Free</span>
+        <span class="tool-chip">Metabase OSS</span>
+        <span class="tool-chip">Resend Free</span>
+        <span class="tool-chip">YooKassa API</span>
+        <span class="tool-chip">Telegram Bot</span>
+  </div>
+  <div class="impl-bottom-grid">
+    <div class="impl-gaps">
+      <div class="impl-gaps-title">⚠ До prod</div>
+      <div class="impl-gaps-list">
+          <span>Refferq требует TypeScript developer (1-2 нед setup)</span>
+          <span>Supabase free 500MB — ограничение при > 5000 партнёров</span>
+          <span>Dub.co free — 25 000 clicks/мес, upgrade при росте</span>
+          <span>YooKassa — требует ИП/ООО, не для физлиц</span>
+          <span>Stripe Connect — identity verification каждого аффилиата</span>
+      </div>
+    </div>
+    <div class="impl-costs">
+      <div class="impl-costs-title">💰 Из чего цена (без хостинга/LLM)</div>
+      <div class="impl-costs-list"></div>
+          <span>YooKassa 3% per payout — 🟡: transaction fee, замены нет для RU</span>
+          <span>Stripe Connect 0.25% — 🟡: для global affiliates</span>
+          <span>Wise ~0.6% FX — 🟡: international, без monthly fee</span>
+          <span>Dub.co free $0 — 🟢: 25k clicks/мес, замена → Shlink OSS</span>
+          <span>Resend free $0 — 🟢: 3000 emails/мес</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 16. СИНЕРГИИ -->
+<div class="slide" data-layout="architecture" style="justify-content:center">
+  <h2 style="margin-bottom:6px">Каналы связаны — один большой funnel</h2>
+  <p class="desc-lg mb-16">Сигналы из одних каналов = топливо для других. Всего 12, работают не изолированно.</p>
+  <div class="grid-2" style="gap:16px;margin-bottom:14px">
+    <div class="card card-accent">
+      <h3 class="mb-10">Signal Flow</h3>
+      <div class="desc-lg mb-10"><strong>06 Signal-based</strong> детектит buying signals (job change, funding, hiring) → feed:</div>
+      <div class="bullet">→ <strong>01 Cold Email</strong> с триггер-контекстом (3-5× reply rate)</div>
+      <div class="bullet">→ <strong>02 LinkedIn</strong> с персональным pitch</div>
+      <div class="bullet">→ <strong>05 TG/WA</strong> для warm контактов</div>
+      <div class="desc-lg mt-10"><strong>Общий enrichment:</strong> Apollo.io используется в 01/02/06/08/09</div>
+    </div>
+    <div class="card card-accent-2">
+      <h3 class="mb-10">Content Flow</h3>
+      <div class="desc-lg mb-10"><strong>08 Content Articles</strong> → статьи кормят систему:</div>
+      <div class="bullet bullet-2">→ <strong>07 SEO</strong> ранжирует статьи в Yandex/Google</div>
+      <div class="bullet bullet-2">→ <strong>10 pSEO</strong> массово размножает форматы</div>
+      <div class="bullet bullet-2">→ <strong>09 PPC</strong> использует статьи как landing pages</div>
+      <div class="bullet bullet-2">→ <strong>04 Ads</strong> creative выжимки из статей</div>
+      <div class="desc-lg mt-10"><strong>11 Local SEO</strong> замыкает воронку через карты + отзывы</div>
+    </div>
+  </div>
+  <div class="card" style="padding:14px 20px;margin-bottom:10px">
+    <div class="desc-lg"><strong>Shared infrastructure через все 12 каналов:</strong> n8n (orchestrator) · PostgreSQL (storage) · Anthropic Claude (AI) · HubSpot/amoCRM (CRM hub) · Telegram (approval gates) · Airtable (content queues) · Redis (queues)</div>
+  </div>
+  <div class="card card-danger" style="padding:14px 20px">
+    <div class="desc-lg"><strong>Правило выживания:</strong> не отправляйте Cold Email + LinkedIn + Telegram одному контакту в один день = это спам. <strong>Правило 3-дневного gap</strong> между каналами для одного lead — реализовано в Signal-to-Sequence impl-3.</div>
+  </div>
+</div>
+
+<!-- 17. TECH STACK -->
+<div class="slide" data-layout="stack" style="justify-content:center">
+  <h2 style="margin-bottom:6px">Технологический стек</h2>
+  <p class="desc-lg mb-16">Единые стандарты через все 36 имплементаций</p>
+  <div class="grid-3" style="margin-bottom:14px">
+    <div class="card">
+      <h3 class="mb-10">Языки</h3>
+      <div class="bullet"><strong>TypeScript</strong> — LinkedIn, Referral, pSEO Astro</div>
+      <div class="bullet"><strong>Python 3.12</strong> — Signal, Ads, TG/WA, SEO, PPC</div>
+      <div class="bullet"><strong>Deno</strong> — Freelance TS скрипты</div>
+      <div class="bullet"><strong>Go (Hugo)</strong> — pSEO impl-1</div>
+      <div class="bullet"><strong>SQL</strong> — PostgreSQL 16 везде</div>
+    </div>
+    <div class="card">
+      <h3 class="mb-10">AI модели (апр 2026)</h3>
+      <div class="bullet bullet-2"><code>claude-sonnet-4-6</code> — рассуждения, длинный контент</div>
+      <div class="bullet bullet-2"><code>claude-haiku-4-5</code> — классификация, scoring</div>
+      <div class="bullet bullet-2"><code>gpt-5 / gpt-5-mini</code> — альтернатива Claude</div>
+      <div class="bullet bullet-2"><code>gemini-2.5-pro/flash</code> — long context, дешёвый fallback</div>
+      <div class="bullet bullet-2"><code>Flux Pro 2</code> · <code>gpt-image-1</code> · <code>Midjourney v7</code> · <code>Imagen 4</code> — изображения</div>
+    </div>
+    <div class="card">
+      <h3 class="mb-10">Оркестрация</h3>
+      <div class="bullet"><strong>n8n v1.88</strong> — central workflow (12/12)</div>
+      <div class="bullet"><strong>FastAPI + Celery</strong> — бэкенды</div>
+      <div class="bullet"><strong>BullMQ</strong> — очереди</div>
+      <div class="bullet"><strong>APScheduler</strong> — cron</div>
+      <div class="bullet"><strong>Docker Compose</strong> — deploy</div>
+    </div>
+  </div>
+  <div class="grid-2">
+    <div class="card">
+      <h3 class="mb-10">Российский стек</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:3px">
+        <span class="tool-chip">Yandex Direct v5</span><span class="tool-chip">Yandex Business</span><span class="tool-chip">Yandex Metrica</span><span class="tool-chip">Yandex Webmaster</span><span class="tool-chip">VK Ads</span><span class="tool-chip">Telegram Bot</span><span class="tool-chip">Wazzup</span><span class="tool-chip">Kommo</span><span class="tool-chip">BotHelp</span><span class="tool-chip">amoCRM v4</span><span class="tool-chip">Roistat</span><span class="tool-chip">Calltouch</span><span class="tool-chip">YooKassa</span><span class="tool-chip">SPARK-Interfax</span><span class="tool-chip">Kontur.Focus</span><span class="tool-chip">HH.ru API</span><span class="tool-chip">RocketData</span><span class="tool-chip">Keys.so</span><span class="tool-chip">Topvisor</span><span class="tool-chip">2GIS API</span><span class="tool-chip">eLama</span><span class="tool-chip">SMSC.ru</span><span class="tool-chip">Trigga</span><span class="tool-chip">Coldy</span><span class="tool-chip">Vollna</span><span class="tool-chip">WorkSonar</span>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="mb-10">Глобальный стек</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:3px">
+        <span class="tool-chip">Anthropic API</span><span class="tool-chip">OpenAI API</span><span class="tool-chip">Perplexity</span><span class="tool-chip">Google Gemini</span><span class="tool-chip">Apollo.io</span><span class="tool-chip">Clay</span><span class="tool-chip">Instantly</span><span class="tool-chip">Smartlead</span><span class="tool-chip">HubSpot v3</span><span class="tool-chip">Salesforce</span><span class="tool-chip">Unipile</span><span class="tool-chip">HeyReach</span><span class="tool-chip">Expandi</span><span class="tool-chip">Trigify</span><span class="tool-chip">LeadIQ</span><span class="tool-chip">Warmly</span><span class="tool-chip">RB2B</span><span class="tool-chip">Crunchbase</span><span class="tool-chip">Google Ads v30</span><span class="tool-chip">Meta Business v22</span><span class="tool-chip">WhatsApp Cloud v21</span><span class="tool-chip">Stripe Connect</span><span class="tool-chip">Wise</span><span class="tool-chip">DataForSEO</span><span class="tool-chip">Semrush</span><span class="tool-chip">Ahrefs</span><span class="tool-chip">Firecrawl</span><span class="tool-chip">Tavily</span><span class="tool-chip">Apify</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 18. COST SCENARIOS -->
+<div class="slide" data-layout="pricing" style="justify-content:center">
+  <h2 style="margin-bottom:6px">3 сценария развёртывания</h2>
+  <p class="desc-lg mb-16">Без рекламных бюджетов — только платформенная стоимость</p>
+  <div class="grid-3" style="margin-bottom:14px">
+    <div class="card" style="padding:20px">
+      <div class="chip mb-10">Minimal · Start</div>
+      <div class="stat-sm" style="font-size:28px">$455<span style="font-size:13px;color:var(--muted);font-weight:500">/мес</span></div>
+      <div class="desc-lg mt-8 mb-10">Только P1 каналы, impl-1 (самый дешёвый на канал)</div>
+      <table>
+        <tr><td>01 Cold Email</td><td class="num">$280</td></tr>
+        <tr><td>02 LinkedIn</td><td class="num">$90</td></tr>
+        <tr><td>03 Freelance</td><td class="num">$85</td></tr>
+        <tr><td><strong>Итого</strong></td><td class="num"><strong>$455</strong></td></tr>
+      </table>
+    </div>
+    <div class="card card-accent-2" style="padding:20px">
+      <div class="chip chip-2 mb-10">Recommended</div>
+      <div class="stat-sm stat-2" style="font-size:28px">$1 509<span style="font-size:13px;color:var(--muted);font-weight:500">/мес</span></div>
+      <div class="desc-lg mt-8 mb-10">P1 + P2, top-1 impl per channel. Best ROI стартовая</div>
+      <table>
+        <tr><td>P1 (3 каналов)</td><td class="num">$455</td></tr>
+        <tr><td>04 Targeted Ads</td><td class="num">$150</td></tr>
+        <tr><td>05 TG/WA</td><td class="num">$175</td></tr>
+        <tr><td>06 Signal</td><td class="num">$165</td></tr>
+        <tr><td>07 SEO</td><td class="num">$130</td></tr>
+        <tr><td>08 Content</td><td class="num">$189</td></tr>
+        <tr><td>Buffer (LLM, overhead)</td><td class="num">$245</td></tr>
+        <tr><td><strong>Итого</strong></td><td class="num"><strong>$1 509</strong></td></tr>
+      </table>
+    </div>
+    <div class="card" style="padding:20px">
+      <div class="chip chip-warn mb-10">Full · Все 12</div>
+      <div class="stat-sm" style="font-size:28px;color:var(--accent-warn)">$3 594<span style="font-size:13px;color:var(--muted);font-weight:500">/мес</span></div>
+      <div class="desc-lg mt-8 mb-10">Все 12, top-1 impl. Требует 1-2 специалистов</div>
+      <table>
+        <tr><td>Recommended (8)</td><td class="num">$1 509</td></tr>
+        <tr><td>09 PPC</td><td class="num">$110</td></tr>
+        <tr><td>10 pSEO</td><td class="num">$79</td></tr>
+        <tr><td>11 Local SEO</td><td class="num">$110</td></tr>
+        <tr><td>12 Referral</td><td class="num">$40</td></tr>
+        <tr><td>Infra + LLM overhead</td><td class="num">$1 746</td></tr>
+        <tr><td><strong>Итого</strong></td><td class="num"><strong>$3 594</strong></td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="card card-warn" style="padding:14px 20px">
+    <div class="desc-lg"><strong>Не включено:</strong> рекламные бюджеты ($500-5000+/мес для PPC/Ads/CTWA), оплата менеджеров и редакторов, warming services, прокси для LinkedIn ($75+/мес), domain покупки ($15×3-5), Stripe/YooKassa transaction fees 2-3%.</div>
+  </div>
+</div>
+
+<!-- 19a. ULTRA-BUDGET — бесплатная версия -->
+<div class="slide" data-layout="pricing" style="justify-content:center">
+  <div class="chip chip-2 mb-10">Ultra-Budget · zero-money стратегия</div>
+  <h2 style="margin-bottom:6px">Альтернатива: почти всё бесплатно (если есть подписки на Claude/GPT)</h2>
+  <p class="desc-lg mb-14">Стоимость LLM за рамками бюджета — считаем что у команды уже есть Claude/OpenAI/Gemini подписки. Остальное — максимально free-tier. Это не обрезанная версия, это хитрая перекомпоновка: native APIs вместо SaaS-обёрток, self-hosted вместо managed.</p>
+  <div class="grid-3" style="gap:12px;margin-bottom:14px">
+    <div class="card card-accent-2" style="padding:18px">
+      <div class="chip chip-2 mb-8">Общая инфраструктура</div>
+      <h3 class="mb-8">$0-5/мес для ВСЕГО проекта</h3>
+      <div class="bullet bullet-2"><strong>n8n self-hosted</strong> на Hetzner CX11 — €4.51/мес, обслуживает все 12 каналов одновременно</div>
+      <div class="bullet bullet-2"><strong>Supabase free tier</strong> — 500MB DB, 1GB storage, single Postgres для всех каналов</div>
+      <div class="bullet bullet-2"><strong>Upstash Redis free</strong> — 10k commands/день (BullMQ/Celery queues)</div>
+      <div class="bullet bullet-2"><strong>Cloudflare Tunnel</strong> free — публичные webhook URL без ngrok</div>
+      <div class="bullet bullet-2"><strong>Vercel/Netlify free</strong> — hosting для landing pages, Astro/Hugo сайтов, static HTML</div>
+      <div class="bullet bullet-2"><strong>Bitrix24 free</strong> — CRM на 12 users (замена amoCRM)</div>
+    </div>
+    <div class="card card-accent-2" style="padding:18px">
+      <div class="chip chip-2 mb-8">AI слой (subscription-based)</div>
+      <h3 class="mb-8">Считается уже оплаченным</h3>
+      <div class="bullet bullet-2"><strong>Claude Pro</strong> $20/мес — неограниченно через API или UI для контента, scoring, классификации</div>
+      <div class="bullet bullet-2"><strong>ChatGPT Plus</strong> $20/мес — альтернатива или дополнение</div>
+      <div class="bullet bullet-2"><strong>Google AI Studio</strong> free tier для Gemini 2.5 — 1M context, годен для volume tasks</div>
+      <div class="bullet bullet-2"><strong>Flux Pro 2 API</strong> (BFL) — $0.03-0.08/image, essentially free на малых объёмах</div>
+      <div class="bullet bullet-2"><strong>Perplexity free</strong> 5 Pro queries/день — достаточно для контент-исследования</div>
+      <div class="bullet bullet-2"><strong>Firecrawl free</strong> 500 scrapes/мес — для enrichment и repurposing</div>
+    </div>
+    <div class="card card-accent-2" style="padding:18px">
+      <div class="chip chip-2 mb-8">Замены платных SaaS</div>
+      <h3 class="mb-8">Open-source / native API</h3>
+      <div class="bullet bullet-2"><strong>Patchright + Camoufox</strong> (free) вместо Unipile ($55/мес) для LinkedIn automation</div>
+      <div class="bullet bullet-2"><strong>whatsapp-web.js / Baileys</strong> вместо Wazzup ($50+) для TG/WA (с риском ban)</div>
+      <div class="bullet bullet-2"><strong>Hunter.io free</strong> 25/мес + <strong>Apollo free</strong> 60 credits/мес вместо ZoomInfo</div>
+      <div class="bullet bullet-2"><strong>Screaming Frog Free</strong> (500 URL) вместо Cloud ($14+)</div>
+      <div class="bullet bullet-2"><strong>Google Ads Scripts</strong> (free JS в UI) вместо Optmyzr ($249)</div>
+      <div class="bullet bullet-2"><strong>Refferq / Chatwoot / Metabase</strong> self-hosted вместо PartnerStack/Intercom/Looker</div>
+    </div>
+  </div>
+  <div class="grid-2" style="gap:14px">
+    <div class="card" style="padding:16px">
+      <h3 class="mb-8">Что теряется vs платный стек</h3>
+      <div class="bullet"><strong>Cold Email</strong>: лимит 500 писем/день (Gmail/Yandex 360) вместо 5 000+ у Instantly</div>
+      <div class="bullet"><strong>LinkedIn</strong>: выше ban-risk без Unipile commercial API; 10-15 invites/день вместо 25</div>
+      <div class="bullet"><strong>SEO</strong>: медленный keyword research (Ahrefs Webmaster + Google Keyword Planner)</div>
+      <div class="bullet"><strong>Attribution</strong>: базовая GA4/Metrica вместо Roistat multi-touch</div>
+      <div class="bullet"><strong>Надёжность</strong>: больше maintenance, самому фиксить баги в n8n и скриптах</div>
+    </div>
+    <div class="card" style="padding:16px">
+      <h3 class="mb-8">Что НЕ теряется</h3>
+      <div class="bullet bullet-2"><strong>Качество AI-контента</strong> — те же модели Claude/GPT/Gemini что в платных SaaS</div>
+      <div class="bullet bullet-2"><strong>Свои данные</strong> — всё в Supabase self-managed, не в чужом SaaS-lock-in</div>
+      <div class="bullet bullet-2"><strong>Кастомизация</strong> — n8n workflows гибче любого SaaS</div>
+      <div class="bullet bullet-2"><strong>Auditability</strong> — весь код open, можно аудитировать</div>
+      <div class="bullet bullet-2"><strong>Scale path</strong> — когда доход растёт, постепенно меняем free tier на paid того же вендора (Apollo free → Pro), не переписывая архитектуру</div>
+    </div>
+  </div>
+  <div class="card mt-14" style="padding:13px 18px"><div class="desc-lg"><strong>Когда это правильный выбор:</strong> первые 3-6 месяцев, валидация ICP и предложения, bootstrap-компания без funding, или когда платные SaaS заблокированы (санкции, compliance). <strong>Не правильный:</strong> когда нужен scale &gt;1000 лидов/мес, SLA-требования, или когда стоимость LLM subscriptions выше чем SaaS (редко).</div></div>
+</div>
+
+<!-- 19b. ULTRA-BUDGET per-channel breakdown -->
+<div class="slide" data-layout="pricing" style="justify-content:center">
+  <div class="chip chip-2 mb-10">Ultra-Budget · канал за каналом</div>
+  <h2 style="margin-bottom:6px">Детальная разбивка: сколько реально стоит каждый канал</h2>
+  <p class="desc-lg mb-14">12 Sonnet-агентов детально проработали каждый канал и создали подробный документ (~500-1300 строк на канал) в папке <code>research/07-ultra-budget-variant.md</code>. Ниже — сводка.</p>
+  <div class="grid-2" style="gap:14px;margin-bottom:14px">
+    <div class="card" style="padding:18px">
+      <table>
+        <tr><th>Канал</th><th>Стоимость</th><th>Ключевая замена</th></tr>
+        <tr><td>01 Cold Email</td><td class="num">$4-22</td><td class="desc-xs">Gmail/Yandex 360 лимит 500/день, DIY warmup сеть</td></tr>
+        <tr><td>02 LinkedIn</td><td class="num">$15-17</td><td class="desc-xs">Patchright + IPRoyal residential proxy вместо Unipile</td></tr>
+        <tr><td>03 Freelance</td><td class="num">$0-15</td><td class="desc-xs">Oracle Free / Hetzner + Freelancer API + FL.ru RSS</td></tr>
+        <tr><td>04 Targeted Ads</td><td class="num">$8-18</td><td class="desc-xs">Native UI + facebook-business v22 + google-ads-python v30</td></tr>
+        <tr><td>05 TG/WhatsApp</td><td class="num">$11-23</td><td class="desc-xs">Aiogram v3 + WA Cloud free 1000/mo + Chatwoot self-hosted</td></tr>
+        <tr><td>06 Signal-based</td><td class="num">$8-16</td><td class="desc-xs">HH.ru free API + ЕГРЮЛ + GA4 visitor matching</td></tr>
+      </table>
+    </div>
+    <div class="card" style="padding:18px">
+      <table>
+        <tr><th>Канал</th><th>Стоимость</th><th>Ключевая замена</th></tr>
+        <tr><td>07 SEO + AI</td><td class="num">$0-20</td><td class="desc-xs">Google Keyword Planner + Ahrefs WMT + Screaming Frog Free</td></tr>
+        <tr><td>08 Content</td><td class="num">$0-50</td><td class="desc-xs">Claude + Brevo/listmonk + Flux Pro 2 $0.03/image</td></tr>
+        <tr><td>09 PPC Search</td><td class="num">$24-47</td><td class="desc-xs">Google Ads Scripts (free) вместо Optmyzr $249</td></tr>
+        <tr><td>10 Programmatic SEO</td><td class="num">$0-10</td><td class="desc-xs">Hugo/Astro + Gemini Flash free tier + Cloudflare Pages</td></tr>
+        <tr><td>11 Local SEO</td><td class="num">$8-18</td><td class="desc-xs">GBP API v1 + Yandex Business API + 2GIS (все free)</td></tr>
+        <tr><td>12 Referral</td><td class="num">$6</td><td class="desc-xs">Refferq OSS + Dub.co free 25k clicks + YooKassa/Stripe/Wise</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="grid-3" style="gap:12px">
+    <div class="card card-accent-2" style="padding:16px;text-align:center">
+      <div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Если shared infra</div>
+      <div class="stat-sm stat-2" style="font-size:26px">~$5/мес</div>
+      <div class="desc">Один Hetzner CX11 €4.51/мес обслуживает ВСЕ 12 каналов. Supabase/Upstash/Cloudflare Tunnel — бесплатно.</div>
+    </div>
+    <div class="card card-accent-2" style="padding:16px;text-align:center">
+      <div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">+ AI subscriptions</div>
+      <div class="stat-sm stat-2" style="font-size:26px">$20-40/мес</div>
+      <div class="desc">Claude Pro $20 + ChatGPT Plus $20. LLM costs не считаются в per-channel бюджете.</div>
+    </div>
+    <div class="card card-accent-2" style="padding:16px;text-align:center">
+      <div class="desc-xs" style="color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700;margin-bottom:4px">Итого за ВСЁ</div>
+      <div class="stat-sm stat-2" style="font-size:26px">$25-45/мес</div>
+      <div class="desc">Вся воронка из 12 каналов при zero-cost стратегии. Vs. <strong>$3 594/мес</strong> full paid stack.</div>
+    </div>
+  </div>
+  <div class="card card-warn mt-12" style="padding:12px 18px">
+    <div class="desc-lg"><strong>Где экономия не работает:</strong> (1) рекламные бюджеты на 04/09 — минимум $500-1000/мес обязательно на ad spend; (2) domain покупки $15×3-5 для Cold Email; (3) transaction fees 2-3% в 12 Referral; (4) время разработчика — ultra-budget ≈ 2-3× больше setup и maintenance-часов чем SaaS.</div>
+  </div>
+</div>
+
+<!-- 19. ЧТО ПРОВЕРЕНО vs НЕ ПРОВЕРЕНО -->
+<div class="slide" data-layout="audit" style="justify-content:center">
+  <h2 style="margin-bottom:6px">Что было проверено в QA-инспекции</h2>
+  <p class="desc-lg mb-16">3 волны · 28 агентов · 213 фиксов. Что именно проверено и что остаётся за кадром.</p>
+  <div class="grid-2">
+    <div class="card card-accent-2">
+      <h3 class="mb-10" style="color:var(--accent-2)">✓ Проверено (статика)</h3>
+      <div class="bullet bullet-2"><strong>Research-файлы:</strong> полнота, ссылки, актуальность 2026, ранжирование</div>
+      <div class="bullet bullet-2"><strong>Модели AI:</strong> все claude-sonnet-4-6, haiku-4-5, gpt-5/mini, gemini-2.5; image — Flux Pro 2 / gpt-image-1 / Midjourney v7 (GPT-4/3.5, Claude 4.5 sonnet, DALL-E, YandexGPT, GigaChat вычищены)</div>
+      <div class="bullet bullet-2"><strong>Синтаксис кода:</strong> Python ast.parse, TypeScript tsc, bash -n</div>
+      <div class="bullet bullet-2"><strong>n8n JSON:</strong> 50+ workflow валидированы json.load</div>
+      <div class="bullet bullet-2"><strong>SQL схемы:</strong> все миграции + indexes + FK + constraints</div>
+      <div class="bullet bullet-2"><strong>docker-compose:</strong> YAML валидность, healthchecks добавлены</div>
+      <div class="bullet bullet-2"><strong>.env.example:</strong> все API ключи задокументированы</div>
+      <div class="bullet bullet-2"><strong>API endpoints:</strong> актуальность (GBP v4→v1, Instantly v1→v2, Meta v22)</div>
+      <div class="bullet bullet-2"><strong>Security:</strong> SQL injection найдено 2 + исправлено</div>
+      <div class="bullet bullet-2"><strong>Cross-channel consistency:</strong> currency, dates, Postgres, n8n versions</div>
+    </div>
+    <div class="card card-warn">
+      <h3 class="mb-10" style="color:var(--accent-warn)">⚠ НЕ проверено (нужны реальные данные)</h3>
+      <div class="bullet bullet-warn"><strong>Runtime execution:</strong> код не запускался с реальными ключами</div>
+      <div class="bullet bullet-warn"><strong>End-to-end flow:</strong> workflows не тестировались e2e</div>
+      <div class="bullet bullet-warn"><strong>Load testing:</strong> нагрузка 1k+ писем/день не симулировалась</div>
+      <div class="bullet bullet-warn"><strong>Deliverability:</strong> inbox placement не измерялся (нужны warmed домены)</div>
+      <div class="bullet bullet-warn"><strong>API rate limits:</strong> не проверены limits Apollo/LinkedIn</div>
+      <div class="bullet bullet-warn"><strong>OAuth flows:</strong> Yandex Business, GBP — требуют manual интеракцию</div>
+      <div class="bullet bullet-warn"><strong>Webhook signatures:</strong> HMAC verifiers есть, но не тестированы с боевыми подписями</div>
+      <div class="bullet bullet-warn"><strong>Content quality:</strong> AI-генерируемый контент нужно проверять людьми</div>
+      <div class="bullet bullet-warn"><strong>Prompt tuning:</strong> system prompts работают, но не оптимизированы под ваш ICP</div>
+      <div class="bullet bullet-warn"><strong>Monitoring:</strong> алерты (Grafana, Sentry) не настроены</div>
+    </div>
+  </div>
+</div>
+
+<!-- 20. API KEYS CHECKLIST -->
+<div class="slide" data-layout="checklist" style="justify-content:center">
+  <h2 style="margin-bottom:6px">API ключи и учётки для продакшена</h2>
+  <p class="desc-lg mb-16">Что нужно получить до запуска. Некоторые — с approval-процессом на 2-4 недели.</p>
+  <div class="grid-3">
+    <div class="card">
+      <h3 class="mb-10">Получить срочно (Day 1)</h3>
+      <div class="bullet"><strong>Google Ads API</strong> developer token · 2-4 нед approval</div>
+      <div class="bullet"><strong>VK Ads API</strong> · email <code>ads_api@vk.team</code>, manual</div>
+      <div class="bullet"><strong>WhatsApp Business</strong> · Meta Business verification</div>
+      <div class="bullet"><strong>LinkedIn Marketing API</strong> · Developer Platform approval</div>
+      <div class="bullet"><strong>Yandex Business OAuth2</strong> · manual callback flow</div>
+      <div class="bullet"><strong>Google Business Profile OAuth2</strong> · Google Cloud Console</div>
+      <div class="bullet"><strong>YooKassa Shop</strong> · верификация юрлица 2-7 дней</div>
+      <div class="bullet"><strong>Stripe Connect</strong> · KYC 1-2 недели</div>
+    </div>
+    <div class="card card-accent-2">
+      <h3 class="mb-10">Self-service (1-3 дня)</h3>
+      <div class="bullet bullet-2"><strong>Anthropic API</strong> · console.anthropic.com</div>
+      <div class="bullet bullet-2"><strong>OpenAI API</strong> · platform.openai.com (GPT-5, gpt-image-1)</div>
+      <div class="bullet bullet-2"><strong>Google AI API</strong> · ai.google.dev (Gemini 2.5, Imagen 4)</div>
+      <div class="bullet bullet-2"><strong>BFL API</strong> · bfl.ai (Flux Pro 2 для ads creative)</div>
+      <div class="bullet bullet-2"><strong>Apollo.io</strong> · $49/мес Basic, $149 Pro</div>
+      <div class="bullet bullet-2"><strong>Instantly / Smartlead</strong> · $30-100/мес</div>
+      <div class="bullet bullet-2"><strong>Unipile</strong> · €49/мес (LinkedIn без бана)</div>
+      <div class="bullet bullet-2"><strong>DataForSEO</strong> · $1/1к SERP</div>
+      <div class="bullet bullet-2"><strong>HubSpot</strong> · free CRM + API</div>
+      <div class="bullet bullet-2"><strong>amoCRM</strong> · 499₽/пользователь</div>
+      <div class="bullet bullet-2"><strong>Keys.so</strong> · от $43/мес</div>
+    </div>
+    <div class="card">
+      <h3 class="mb-10">Инфраструктура</h3>
+      <div class="bullet"><strong>Домены для email</strong> · 3-5 шт, warming 2 нед</div>
+      <div class="bullet"><strong>SPF/DKIM/DMARC</strong> · все домены, pass</div>
+      <div class="bullet"><strong>Email sending</strong> · Yandex 360 RU + Google Workspace Global</div>
+      <div class="bullet"><strong>Residential proxy</strong> · Bright Data / Oxylabs для LinkedIn</div>
+      <div class="bullet"><strong>PostgreSQL</strong> · Supabase free, Neon, RDS</div>
+      <div class="bullet"><strong>n8n hosting</strong> · Hetzner CX11 (€4.51/мес) или n8n Cloud</div>
+      <div class="bullet"><strong>Telegram Bot tokens</strong> · @BotFather, несколько для alerts</div>
+      <div class="bullet"><strong>SSL/TLS webhooks</strong> · Cloudflare Tunnel для prod</div>
+      <div class="bullet"><strong>Redis</strong> · Upstash для BullMQ/Celery</div>
+    </div>
+  </div>
+</div>
+
+<!-- 21. PRE-PROD CHECKLIST -->
+<div class="slide" data-layout="checklist" style="justify-content:center">
+  <h2 style="margin-bottom:6px">Pre-production чеклист</h2>
+  <p class="desc-lg mb-16">Что нужно сделать, прежде чем запустить на реальных клиентов</p>
+  <div class="grid-2">
+    <div class="card card-accent">
+      <h3 class="mb-10">Технические блокеры</h3>
+      <div class="bullet"><strong>Warming email домены</strong> — 14 дней минимум через MailReach/WarmupInbox</div>
+      <div class="bullet"><strong>OAuth2 flows</strong> — Yandex Business, GBP, Google Workspace требуют ручной авторизации (1-2 часа)</div>
+      <div class="bullet"><strong>Webhook публичные URL</strong> — Cloudflare Tunnel для всех импл (Wazzup, LeadIQ, Stripe, YooKassa)</div>
+      <div class="bullet"><strong>DNS-записи для IndexNow</strong> — ключ в корне сайтов (pSEO, SEO)</div>
+      <div class="bullet"><strong>amoCRM custom fields</strong> — yclid, gclid, партнёрский reference code</div>
+      <div class="bullet"><strong>WhatsApp template approval</strong> — Meta approves 3 templates, до 48ч</div>
+      <div class="bullet"><strong>Google Ads conversion actions</strong> — создать offline conv actions в UI</div>
+      <div class="bullet"><strong>Prompt tuning</strong> — системные промпты Claude адаптировать под ваш ICP и tone</div>
+      <div class="bullet"><strong>Grafana/Sentry</strong> — настроить дашборды и алерты для всех async workers</div>
+    </div>
+    <div class="card card-accent-2">
+      <h3 class="mb-10">Бизнес-блокеры</h3>
+      <div class="bullet bullet-2"><strong>Ideal Customer Profile (ICP)</strong> — чёткие фильтры для каждого канала (title, industry, geo)</div>
+      <div class="bullet bullet-2"><strong>Tone of voice guide</strong> — для RU и EN, брендовые примеры</div>
+      <div class="bullet bullet-2"><strong>3+ case studies</strong> — для proposals, cold emails, контента (реальные результаты)</div>
+      <div class="bullet bullet-2"><strong>Pricing packet</strong> — что именно продаём, ценник, пакеты услуг</div>
+      <div class="bullet bullet-2"><strong>Legal review</strong> — согласие на обработку ПД, 152-ФЗ политика, cookie notice</div>
+      <div class="bullet bullet-2"><strong>152-ФЗ + 242-ФЗ compliance</strong> — аудит кода для РФ (все пайплайны логируют)</div>
+      <div class="bullet bullet-2"><strong>Referral program T&amp;C</strong> — комиссии, когда оплата, churn rules</div>
+      <div class="bullet bullet-2"><strong>Sales playbook</strong> — что делать менеджеру при hot lead (handoff process)</div>
+      <div class="bullet bullet-2"><strong>Response templates</strong> — standard FAQ на обоих языках, готовые для ручного fallback</div>
+    </div>
+  </div>
+</div>
+
+<!-- 22. DEPLOYMENT ROADMAP -->
+<div class="slide" data-layout="timeline" style="justify-content:center">
+  <h2 style="margin-bottom:6px">Phased deployment roadmap</h2>
+  <p class="desc-lg mb-16">Порядок запуска из INTEGRATION-MAP. Общее время до полной воронки — 6-7 месяцев</p>
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div class="card card-accent" style="padding:14px 18px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:5px">
+        <span class="chip">Phase 1 · Month 1</span>
+        <h3>Foundation</h3>
+      </div>
+      <div class="desc-lg">07 Technical SEO Sentinel ($130) · 06 Hiring Signal ($165) · 01 Cold Email impl-1 ($280) · инфраструктура (n8n, Postgres, домены, warming)</div>
+    </div>
+    <div class="card card-accent" style="padding:14px 18px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:5px">
+        <span class="chip">Phase 2 · Month 2-3</span>
+        <h3>Acquisition layer</h3>
+      </div>
+      <div class="desc-lg">02 LinkedIn SaaS ($147) · 05 TG/WA Kommo+Wazzup ($175) · 03 Freelance impl-2 ($162) · первый поток лидов</div>
+    </div>
+    <div class="card card-accent" style="padding:14px 18px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:5px">
+        <span class="chip">Phase 3 · Month 3-5</span>
+        <h3>Engagement</h3>
+      </div>
+      <div class="desc-lg">08 Content (Repurposing Engine, $189) · 07 SEO dual-market → content ranks · 10 pSEO если есть данные-moat · 11 Local SEO impl-2 ($110)</div>
+    </div>
+    <div class="card card-accent" style="padding:14px 18px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:5px">
+        <span class="chip">Phase 4 · Month 4-6</span>
+        <h3>Paid conversion</h3>
+      </div>
+      <div class="desc-lg">09 PPC Yandex-first ($110) → impl-1 full ($548) · 04 Russian Ads ($150) → Meta+Google ($160-880) · CRM-based attribution кроссплатформенно</div>
+    </div>
+    <div class="card card-accent-2" style="padding:14px 18px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:5px">
+        <span class="chip chip-2">Phase 5 · Month 6+</span>
+        <h3>Retention + expansion</h3>
+      </div>
+      <div class="desc-lg">12 Referral ($20-200) — запускать только когда есть 20+ довольных клиентов · 08 Content Full OS (impl-1) · Content case studies → обратно в Cold Email, LinkedIn</div>
+    </div>
+  </div>
+</div>
+
+<!-- 23. РИСКИ -->
+<div class="slide" data-layout="risks" style="justify-content:center">
+  <h2 style="margin-bottom:6px">Риски и anti-patterns</h2>
+  <p class="desc-lg mb-16">Ошибки, которые убьют кампании, даже если код идеален</p>
+  <div class="grid-2">
+    <div class="card card-danger">
+      <h3 class="mb-10">⨯ Outreach collision</h3>
+      <div class="bullet bullet-danger">Cold Email + LinkedIn + TG в один день одному человеку = спам</div>
+      <div class="bullet bullet-danger">Решение: 3-дневный gap между каналами для same contact. Реализовано в Signal-to-Sequence impl-3</div>
+    </div>
+    <div class="card card-danger">
+      <h3 class="mb-10">⨯ pSEO без уникальных данных</h3>
+      <div class="bullet bullet-danger">Template + AI = Google Scaled Content Abuse penalty</div>
+      <div class="bullet bullet-danger">Yandex: дорвеи penalty. Обязательно уникальный data per page (impl-3 Astro + Benchmarks)</div>
+    </div>
+    <div class="card card-danger">
+      <h3 class="mb-10">⨯ Cold Email без warming</h3>
+      <div class="bullet bullet-danger">Новый домен → 100 писем/день → blacklist за 48ч</div>
+      <div class="bullet bullet-danger">Обязательно: 14 дней warmup до first campaign. Каждый sender max 30 писем/день первую неделю</div>
+    </div>
+    <div class="card card-danger">
+      <h3 class="mb-10">⨯ LinkedIn automation из РФ</h3>
+      <div class="bullet bullet-danger">Роскомнадзор блокирует, LinkedIn детектит RU IPs как high-risk</div>
+      <div class="bullet bullet-danger">Residential proxy обязателен. Datacenter IPs — instant flag. 40%+ ban rate при агрессивных лимитах</div>
+    </div>
+    <div class="card card-danger">
+      <h3 class="mb-10">⨯ Referral до validated PMF</h3>
+      <div class="bullet bullet-danger">Партнёры не привлекут клиентов к продукту, который не продаётся</div>
+      <div class="bullet bullet-danger">Запускать только после 20+ довольных клиентов и NPS &gt; 50</div>
+    </div>
+    <div class="card card-danger">
+      <h3 class="mb-10">⨯ Habr/VC.ru через "API" (нет)</h3>
+      <div class="bullet bullet-danger">Auto-posting на Habr/VC.ru = ban аккаунта</div>
+      <div class="bullet bullet-danger">AI форматирует → Airtable queue → человек публикует вручную за 15 мин</div>
+    </div>
+    <div class="card card-danger">
+      <h3 class="mb-10">⨯ AI без human-in-loop на запуске</h3>
+      <div class="bullet bullet-danger">Claude халлюцинирует факты о компаниях, confuses брендов</div>
+      <div class="bullet bullet-danger">Первые 2 недели — обязательный Telegram approval gate для каждого сгенерированного сообщения</div>
+    </div>
+    <div class="card card-danger">
+      <h3 class="mb-10">⨯ Параллельный запуск всех 12 каналов</h3>
+      <div class="bullet bullet-danger">Burnout, конфликты attribution, хаос в CRM</div>
+      <div class="bullet bullet-danger">Следуйте Phased Roadmap — 1-3 канала за раз, интеграции, тестирование</div>
+    </div>
+  </div>
+</div>
+
+<!-- 24. РЕЗЮМЕ -->
+<div class="slide" data-layout="cta" style="justify-content:center;align-items:center;text-align:center">
+  <h2 style="margin-bottom:18px;">Резюме проекта Auto Sales</h2>
+  <p style="font-size:17px;margin-bottom:30px;max-width:780px">Полностью спроектирована, реализована и проинспектирована автоматизация 12 каналов B2B-продаж. Готово к пилоту на 1 канале и к phased-развёртыванию.</p>
+  <div class="grid-4" style="max-width:900px;gap:14px;margin-bottom:26px">
+    <div class="card" style="padding:18px;text-align:center"><div class="stat" style="font-size:30px">12</div><div class="desc-lg">каналов</div></div>
+    <div class="card" style="padding:18px;text-align:center"><div class="stat stat-2" style="font-size:30px">36</div><div class="desc-lg">имплементаций<br/>(3/канал)</div></div>
+    <div class="card" style="padding:18px;text-align:center"><div class="stat" style="font-size:30px">1 900+</div><div class="desc-lg">единиц research<br/>(tools, libs, workflows)</div></div>
+    <div class="card" style="padding:18px;text-align:center"><div class="stat stat-2" style="font-size:30px">213</div><div class="desc-lg">фиксов после<br/>QA-инспекции</div></div>
+  </div>
+  <div class="card" style="padding:18px 28px;max-width:820px;margin-bottom:14px">
+    <div class="desc-lg" style="margin-bottom:8px;text-align:left"><strong>Что дальше:</strong></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;text-align:left">
+      <div class="desc-lg">1. Получить API ключи (Phase 1 · 1 нед)</div>
+      <div class="desc-lg">2. Warmup email домены (14 дней параллельно)</div>
+      <div class="desc-lg">3. Запустить Phase 1 каналы (Month 1)</div>
+      <div class="desc-lg">4. Измерить KPI, скорректировать промпты</div>
+      <div class="desc-lg">5. Phase 2-5 по роадмапу (6-7 мес)</div>
+      <div class="desc-lg">6. Постепенно заменять impl-1 → impl-3</div>
+    </div>
+  </div>
+  <p class="desc" style="color:var(--muted)"><code>/Users/keer/projects/auto-sales/</code> · README.md · INTEGRATION-MAP.md · INSPECTION-SUMMARY.md</p>
+</div>
+
+
+</div>
+
+<div class="slide-counter" id="counter"></div>
+<script>
+const slides=document.querySelectorAll('.slide');
+const counter=document.getElementById('counter');
+const total=slides.length;
+function currentSlideIdx(){let idx=0;let best=Infinity;slides.forEach((s,i)=>{const r=s.getBoundingClientRect();const d=Math.abs(r.top);if(d<best){best=d;idx=i}});return idx}
+function upd(){counter.textContent=`${currentSlideIdx()+1} / ${total}`}
+window.addEventListener('scroll',upd);upd();
+document.addEventListener('keydown',e=>{const cur=currentSlideIdx();if(e.key==='ArrowRight'||e.key==='ArrowDown'||e.key==='PageDown'){e.preventDefault();if(cur<total-1)slides[cur+1].scrollIntoView({behavior:'smooth',block:'start'})}if(e.key==='ArrowLeft'||e.key==='ArrowUp'||e.key==='PageUp'){e.preventDefault();if(cur>0)slides[cur-1].scrollIntoView({behavior:'smooth',block:'start'})}if(e.key==='Home'){e.preventDefault();slides[0].scrollIntoView({behavior:'smooth'})}if(e.key==='End'){e.preventDefault();slides[total-1].scrollIntoView({behavior:'smooth'})}});
+</script>
+</body>
+</html>

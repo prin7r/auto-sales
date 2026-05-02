@@ -1,0 +1,104 @@
+{
+  "name": "04 — Daily Digest (09:00 MSK)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 6 * * *" }]
+        }
+      },
+      "id": "cron-trigger",
+      "name": "Daily at 09:00 MSK",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300],
+      "notes": "Runs daily at 06:00 UTC = 09:00 Moscow time"
+    },
+    {
+      "parameters": {
+        "operation": "getMany",
+        "documentId": "={{ $env.GOOGLE_SHEETS_DOC_ID }}",
+        "sheetName": "jobs_log",
+        "options": {
+          "filters": {
+            "conditions": [
+              {
+                "column": "logged_at",
+                "condition": "contains",
+                "value": "={{ $now.minus({days: 1}).toFormat('yyyy-MM-dd') }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "fetch-yesterday-jobs",
+      "name": "Fetch Yesterday's Jobs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const jobs = $input.all();\nconst yesterday = new Date();\nyesterday.setDate(yesterday.getDate() - 1);\nconst dateStr = yesterday.toLocaleDateString('ru-RU', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });\n\n// Group stats\nconst byPlatform = {};\nlet totalSeen = 0;\nlet totalNotified = 0;\nlet totalApproved = 0;\nlet topScore = 0;\n\nfor (const item of jobs) {\n  const j = item.json;\n  const platform = j.platform || 'unknown';\n  if (!byPlatform[platform]) byPlatform[platform] = { seen: 0, notified: 0 };\n  byPlatform[platform].seen++;\n  totalSeen++;\n  if (j.status === 'notified') { byPlatform[platform].notified++; totalNotified++; }\n  if (j.status === 'approved') totalApproved++;\n  if (parseInt(j.ai_score || 0) > topScore) topScore = parseInt(j.ai_score || 0);\n}\n\nconst platformLines = Object.entries(byPlatform)\n  .map(([p, s]) => `  • ${p}: ${s.seen} найдено, ${s.notified} уведомлений`)\n  .join('\\n');\n\nconst message = [\n  `📊 *Дневной отчёт — ${dateStr}*`,\n  ``,\n  `📦 Всего вакансий: ${totalSeen}`,\n  `🔔 Уведомлений отправлено: ${totalNotified}`,\n  `✅ Откликов одобрено: ${totalApproved}`,\n  `🏆 Лучший скор дня: ${topScore}/10`,\n  ``,\n  `*По платформам:*`,\n  platformLines || '  Нет данных',\n  ``,\n  `💡 Коэффициент конверсии: ${totalSeen > 0 ? Math.round((totalApproved/totalSeen)*100) : 0}% (откликов/вакансий)`,\n  ``,\n  `🔗 Откройте HubSpot для управления лидами`\n].join('\\n');\n\nreturn [{ json: { message, stats: { totalSeen, totalNotified, totalApproved, topScore } } }];"
+      },
+      "id": "build-digest",
+      "name": "Build Daily Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "send-digest",
+      "name": "Send Digest to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "={{ $env.GOOGLE_SHEETS_DOC_ID }}",
+        "sheetName": "daily_metrics",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $now.minus({days: 1}).toFormat('yyyy-MM-dd') }}",
+            "total_seen": "={{ $json.stats.totalSeen }}",
+            "total_notified": "={{ $json.stats.totalNotified }}",
+            "total_approved": "={{ $json.stats.totalApproved }}",
+            "top_score": "={{ $json.stats.topScore }}",
+            "recorded_at": "={{ $now.toISO() }}"
+          }
+        }
+      },
+      "id": "log-daily-metrics",
+      "name": "Log Daily Metrics",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1050, 300]
+    }
+  ],
+  "connections": {
+    "Daily at 09:00 MSK": {
+      "main": [[ { "node": "Fetch Yesterday's Jobs", "type": "main", "index": 0 } ]]
+    },
+    "Fetch Yesterday's Jobs": {
+      "main": [[ { "node": "Build Daily Digest", "type": "main", "index": 0 } ]]
+    },
+    "Build Daily Digest": {
+      "main": [[ { "node": "Send Digest to Telegram", "type": "main", "index": 0 } ]]
+    },
+    "Send Digest to Telegram": {
+      "main": [[ { "node": "Log Daily Metrics", "type": "main", "index": 0 } ]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "description": "Sends daily performance digest at 09:00 MSK: total jobs seen, notifications sent, proposals approved, top score. Logs metrics to Google Sheets daily_metrics tab."
+  }
+}

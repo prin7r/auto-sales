@@ -1,0 +1,15 @@
+{
+  "name": "linkedin-sdr-agent-n8n",
+  "version": "1.0.0",
+  "private": true,
+  "description": "n8n webhook handler scripts for LinkedIn AI-SDR Agent",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node webhook-handler.js",
+    "health": "curl -s http://localhost:3001/health | python3 -m json.tool"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

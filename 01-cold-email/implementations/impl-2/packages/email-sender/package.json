@@ -1,0 +1,20 @@
+{
+  "name": "@engine/email-sender",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "nodemailer": "^6.9.14",
+    "resend": "^4.0.0",
+    "@engine/db": "workspace:*",
+    "@engine/queue": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0",
+    "@types/node": "^22.0.0",
+    "@types/nodemailer": "^6.4.15"
+  }
+}

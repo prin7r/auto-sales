@@ -1,0 +1,70 @@
+# Alert Classification Rules for Technical SEO Sentinel
+# Maps Screaming Frog issue categories to priority tiers
+
+priorities:
+  P0:
+    description: "Crawlability breaking — human must act immediately"
+    action: telegram_urgent
+    auto_fix: false
+    issues:
+      - robots_block
+      - noindex_found
+      - server_error
+      - not_found_error
+      - redirect_loop
+      - timeout
+
+  P1:
+    description: "Core Web Vitals regression — diagnose + Telegram recommendation"
+    action: telegram_diagnostic
+    auto_fix: false
+    issues:
+      - cwv_lcp          # Largest Contentful Paint > 4s
+      - cwv_cls          # Cumulative Layout Shift > 0.25
+      - cwv_fid          # First Input Delay > 300ms
+      - cwv_inp          # Interaction to Next Paint > 500ms
+
+  P2:
+    description: "Auto-fixable SEO issues"
+    action: auto_fix
+    auto_fix: true
+    issues:
+      - missing_meta_desc        # → Claude generate description
+      - missing_title            # → Claude generate title
+      - duplicate_meta           # → Claude differentiate
+      - missing_schema           # → schema_injector.py
+      - broken_internal_link     # → Telegram suggestion
+      - missing_alt              # → Claude generate alt text
+      - thin_content             # → Claude add GEO intro paragraph
+
+  P3:
+    description: "Informational — log only, weekly review"
+    action: log_only
+    auto_fix: false
+    issues:
+      - ai_bot_governance
+      - crawl_depth
+      - orphan_pages
+      - canonical_issues
+      - hreflang_issues
+
+# Thresholds
+thresholds:
+  lcp_poor_seconds: 4.0
+  cls_poor_score: 0.25
+  thin_content_words: 300
+  meta_desc_min_chars: 120
+  meta_desc_max_chars: 155
+  title_min_chars: 30
+  title_max_chars: 60
+
+# AI Bot governance rules
+ai_bot_governance:
+  allow:
+    - OAI-SearchBot      # OpenAI retrieval (allow for citations)
+    - PerplexityBot      # Perplexity AI (allow for citations)
+    - GoogleOther        # Google AI indexing
+  block:
+    - GPTBot             # OpenAI training crawler (block training, allow retrieval)
+    - ClaudeBot          # Anthropic training (block)
+    - CCBot              # Common Crawl (block)

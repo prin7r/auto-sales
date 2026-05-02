@@ -1,0 +1,104 @@
+{{ define "main" }}
+{{ partial "breadcrumbs.html" . }}
+
+<article>
+  <h1>{{ .Title }}</h1>
+
+  {{ with .Params.last_updated }}
+  <p class="meta" style="color:#666; font-size:0.875rem; margin-bottom:1.5rem;">
+    Данные обновлены: {{ . }} · Источник: бенчмарки B2B-рынка
+  </p>
+  {{ end }}
+
+  {{/* Lead paragraph with key metric callout */}}
+  {{ with .Params.avg_cac_rub }}
+  <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px,1fr)); gap:12px; margin-bottom:2rem;">
+    <div class="metric-card">
+      <div class="metric-value">₽{{ . | lang.FormatNumber 0 }}</div>
+      <div class="metric-label">Средний CAC</div>
+    </div>
+    {{ with $.Params.avg_marketing_budget_pct }}
+    <div class="metric-card">
+      <div class="metric-value">{{ . }}%</div>
+      <div class="metric-label">Доля маркетинга в выручке</div>
+    </div>
+    {{ end }}
+    {{ with $.Params.avg_roi }}
+    <div class="metric-card">
+      <div class="metric-value">{{ . }}x</div>
+      <div class="metric-label">ROI маркетинга (медиана)</div>
+    </div>
+    {{ end }}
+    {{ with $.Params.conversion_rate_pct }}
+    <div class="metric-card">
+      <div class="metric-value">{{ . }}%</div>
+      <div class="metric-label">Средняя конверсия сайта</div>
+    </div>
+    {{ end }}
+  </div>
+  {{ end }}
+
+  {{/* AI-generated main content from GigaChat */}}
+  <div class="content">
+    {{ .Content }}
+  </div>
+
+  {{/* Benchmark table */}}
+  {{ if .Params.benchmark_table }}
+  <h2>Сравнительная таблица метрик — {{ .Params.industry_name_ru }}</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Метрика</th>
+        <th>Медиана рынка</th>
+        <th>Топ 25%</th>
+        <th>Топ 10%</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{ range .Params.benchmark_table }}
+      <tr>
+        <td>{{ .metric }}</td>
+        <td>{{ .median }}</td>
+        <td>{{ .top25 }}</td>
+        <td>{{ .top10 }}</td>
+      </tr>
+      {{ end }}
+    </tbody>
+  </table>
+  {{ end }}
+
+  {{/* City-specific data if this is a city variant */}}
+  {{ if .Params.city_name_ru }}
+  <h2>Особенности рынка {{ .Params.city_name_ru }}</h2>
+  <p>{{ .Params.city_context }}</p>
+  {{ end }}
+
+  {{/* FAQ section for rich results */}}
+  {{ if .Params.faq_items }}
+  <h2>Часто задаваемые вопросы</h2>
+  {{ range .Params.faq_items }}
+  <div class="faq-item" style="margin-bottom:1.5rem;">
+    <h3>{{ .question }}</h3>
+    <p>{{ .answer }}</p>
+  </div>
+  {{ end }}
+  {{ end }}
+
+  {{/* Internal links to related pages */}}
+  {{ if .Params.related_pages }}
+  <h2>Смежные материалы</h2>
+  <ul>
+    {{ range .Params.related_pages }}
+    <li><a href="{{ .url }}">{{ .title }}</a></li>
+    {{ end }}
+  </ul>
+  {{ end }}
+
+  {{/* CTA */}}
+  <div class="cta-box">
+    <p style="margin-bottom:12px; font-size:1.1rem;">Хотите узнать метрики вашей компании?</p>
+    <a href="/contact/">Получить бесплатный аудит маркетинговой аналитики →</a>
+  </div>
+</article>
+{{ end }}
